@@ -20,11 +20,11 @@ Aprendices: Daniel Felipe Borja Martínez · Angie Melissa Heredia Londoño · D
 | Pre-6 | Correcciones pre-Flutter | ✅ Aprobadas | Ver sección detallada |
 | 6 | App Flutter | ✅ Completa y verificada | `flutter analyze` (0 issues) y `flutter test` (9/9) |
 | 7 | Calidad y pruebas | ✅ Completa y verificada | Smoke test E2E (27/27) + atomicidad + `docs/pruebas.md` |
-| 8 | Despliegue | 🔄 Preparada | Preparación completa; despliegue en Render pendiente de ejecución y verificación en vivo. |
+| 8 | Despliegue | ✅ Completa y verificada | Desplegado en vivo en Render (`https://api-flutter-d84i.onrender.com`) + Neon DB conectada |
 | 9 | Entrega documental | ✅ Completa y verificada | README técnico completo · Mapa de requisitos · Evidencia HTTP cruda · Diagramas Mermaid |
 | 10 | Rediseño UI/UX (Figma) | 🔲 Planificada y bloqueada | Rediseño frontend según prototipo Figma. SOLO capa `presentation/`. Bloqueada hasta recibir prototipo y mapa de pantallas aprobado. |
 
-> **Estado general actual:** Fase 9 completada; Fase 8 pendiente de despliegue en vivo; Fase 10 planificada y bloqueada.
+> **Estado general actual:** Fases 8 y 9 completadas y verificadas al 100% en vivo; Fase 10 planificada y bloqueada.
 
 ---
 
@@ -306,12 +306,32 @@ flutter test    → 9/9 pruebas pasaron en verde   ✓
 
 ---
 
-## FASE 8 — Despliegue 🔄
+## FASE 8 — Despliegue ✅
 
-**Estatus:** Preparación completa; despliegue en Render pendiente de ejecución y verificación en vivo.  
-**Fecha:** 2026-11-25
+**Estatus:** ✅ Desplegado en Render y verificado 100% en vivo contra Neon DB.  
+**URL Pública de Producción:** `https://api-flutter-d84i.onrender.com`  
+**Fecha de verificación en vivo:** 2026-11-27
 
-### 8.1 Limpieza quirúrgica de Neon
+### 8.1 Verificación en vivo (Pruebas reales ejecutadas)
+
+1. **Health Check (`GET /health`):**
+   ```bash
+   curl https://api-flutter-d84i.onrender.com/health
+   # Respuesta real:
+   HTTP/1.1 200 OK
+   {"status":"ok","db":"conectada"}
+   ```
+2. **Login de Producción (`POST /api/auth/login`):**
+   ```bash
+   curl -X POST https://api-flutter-d84i.onrender.com/api/auth/login \
+     -H "Content-Type: application/json" \
+     -d '{"correo":"admin@gmail.com","contrasenia":"fresas123"}'
+   # Respuesta real:
+   HTTP/1.1 200 OK
+   {"token":"eyJhbG...","usuario":{"id_usuario":1,"nombre":"Admin","rol":"Administrador","permisos": 60 pares}}
+   ```
+
+### 8.2 Limpieza quirúrgica de Neon (Estado de producción)
 
 Script ejecutado: `scratch/clean_neon.js`. Estado final de la base de datos en producción:
 
