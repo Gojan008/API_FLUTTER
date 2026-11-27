@@ -49,6 +49,8 @@ app.*.map.json
 
 .env
 .env.*
+!.env.example
+!*.example
 node_modules/
 build/
 .dart_tool/
