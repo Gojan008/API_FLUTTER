@@ -1,0 +1,259 @@
+'use strict';
+
+const pool = require('../db');
+
+async function listar({ estado }) {
+  const params = [];
+  let where = '';
+  if (estado) { params.push(estado); where = 'WHERE pr.estado=$1'; }
+  const r = await pool.query(
+    `SELECT pr.id_produccion, pr.fecha_produccion, pr.cantidad_a_procesar,
+            pr.merma, pr.estado, pr.fecha_finalizacion, pr.observaciones,
+            l.numero_lote, u.nombre || ' ' || u.apellido AS usuario
+     FROM produccion pr
+     JOIN lotes    l ON l.id_lote    = pr.id_lote_origen
+     JOIN usuarios u ON u.id_usuario = pr.id_usuario
+     ${where}
+     ORDER BY pr.fecha_produccion DESC`,
+    params
+  );
+  return r.rows;
+}
+
+async function findById(id_produccion) {
+  const pR = await pool.query(
+    `SELECT pr.*, l.numero_lote, l.cantidad_disponible AS stock_lote_origen,
+            u.nombre || ' ' || u.apellido AS usuario
+     FROM produccion pr
+     JOIN lotes    l ON l.id_lote    = pr.id_lote_origen
+     JOIN usuarios u ON u.id_usuario = pr.id_usuario
+     WHERE pr.id_produccion=$1`,
+    [id_produccion]
+  );
+  if (!pR.rows[0]) return null;
+
+  const detalle = await pool.query(
+    `SELECT dp.id_detalle_produccion, dp.id_producto, dp.cantidad_obtenida,
+            dp.unidad_medida, p.presentacion, p.tipo_producto, c.nombre_categoria,
+            lt.id_lote, lt.numero_lote
+     FROM detalle_produccion dp
+     JOIN productos  p  ON p.id_producto  = dp.id_producto
+     JOIN categorias c  ON c.id_categoria = p.id_categoria
+     LEFT JOIN lotes lt ON lt.id_detalle_produccion = dp.id_detalle_produccion
+     WHERE dp.id_produccion=$1`,
+    [id_produccion]
+  );
+  return { ...pR.rows[0], detalle: detalle.rows };
+}
+
+/* ── INICIAR producción (estado 'En proceso') ── */
+async function iniciar({ id_usuario, id_lote_origen, cantidad_a_procesar, observaciones }) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    // Lote con datos del producto para validar tipo
+    const lR = await client.query(
+      `SELECT l.id_lote, l.cantidad_disponible, l.es_transformable,
+              l.estado, l.fecha_vencimiento,
+              COALESCE(dc.id_producto, dp.id_producto) AS id_producto
+       FROM lotes l
+       LEFT JOIN detalle_compra dc      ON dc.id_detalle_compra    = l.id_detalle_compra
+       LEFT JOIN detalle_produccion dp  ON dp.id_detalle_produccion = l.id_detalle_produccion
+       WHERE l.id_lote=$1`,
+      [id_lote_origen]
+    );
+    const lote = lR.rows[0];
+    if (!lote) {
+      throw Object.assign(new Error('Lote origen no encontrado.'), { status: 404 });
+    }
+    if (!lote.estado) {
+      throw Object.assign(new Error('El lote origen está inactivo.'), { status: 409 });
+    }
+    if (new Date(lote.fecha_vencimiento) < new Date()) {
+      throw Object.assign(new Error('El lote origen está vencido.'), { status: 409 });
+    }
+    if (!lote.es_transformable) {
+      throw Object.assign(
+        new Error('El lote no está marcado como transformable (es_transformable=false).'),
+        { status: 409 }
+      );
+    }
+
+    // El producto del lote DEBE ser Fresca
+    const prodR = await client.query(
+      'SELECT tipo_producto FROM productos WHERE id_producto=$1',
+      [lote.id_producto]
+    );
+    if (!prodR.rows[0] || prodR.rows[0].tipo_producto !== 'Fresca') {
+      throw Object.assign(
+        new Error('Solo se puede iniciar producción desde un lote de fresa Fresca.'),
+        { status: 409 }
+      );
+    }
+
+    if (Number(lote.cantidad_disponible) < Number(cantidad_a_procesar)) {
+      throw Object.assign(
+        new Error(
+          `Stock insuficiente en el lote. ` +
+          `Disponible: ${lote.cantidad_disponible} kg, solicitado: ${cantidad_a_procesar} kg.`
+        ),
+        { status: 409 }
+      );
+    }
+
+    const r = await client.query(
+      `INSERT INTO produccion (id_usuario, id_lote_origen, cantidad_a_procesar, observaciones)
+       VALUES ($1,$2,$3,$4) RETURNING id_produccion`,
+      [id_usuario, id_lote_origen, cantidad_a_procesar, observaciones || null]
+    );
+    await client.query('COMMIT');
+    return r.rows[0].id_produccion;
+  } catch (e) {
+    await client.query('ROLLBACK');
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
+/* ── FINALIZAR producción ── */
+async function finalizar(id_produccion, { merma, obtenidos }) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const pR = await client.query(
+      'SELECT * FROM produccion WHERE id_produccion=$1', [id_produccion]
+    );
+    const prod = pR.rows[0];
+    if (!prod) {
+      throw Object.assign(new Error('Producción no encontrada.'), { status: 404 });
+    }
+    if (prod.estado !== 'En proceso') {
+      throw Object.assign(
+        new Error('Solo se puede finalizar una producción "En proceso".'), { status: 409 }
+      );
+    }
+    if (Number(merma) > Number(prod.cantidad_a_procesar)) {
+      throw Object.assign(
+        new Error('La merma no puede superar la cantidad a procesar.'), { status: 400 }
+      );
+    }
+
+    // Descontar del lote origen
+    await client.query(
+      'UPDATE lotes SET cantidad_disponible = cantidad_disponible - $1 WHERE id_lote=$2',
+      [prod.cantidad_a_procesar, prod.id_lote_origen]
+    );
+
+    for (const o of obtenidos) {
+      if (!o.id_producto || !o.cantidad_obtenida) {
+        throw Object.assign(
+          new Error('Cada ítem obtenido requiere id_producto y cantidad_obtenida.'),
+          { status: 400 }
+        );
+      }
+
+      // El producto obtenido DEBE ser Congelada
+      const prdR = await client.query(
+        'SELECT tipo_producto, unidad_medida FROM productos WHERE id_producto=$1',
+        [o.id_producto]
+      );
+      if (!prdR.rows[0]) {
+        throw Object.assign(
+          new Error(`Producto ${o.id_producto} no encontrado.`), { status: 404 }
+        );
+      }
+      if (prdR.rows[0].tipo_producto !== 'Congelada') {
+        throw Object.assign(
+          new Error(
+            `El producto ${o.id_producto} es tipo "${prdR.rows[0].tipo_producto}". ` +
+            `Los productos obtenidos en producción deben ser Congelada.`
+          ),
+          { status: 400 }
+        );
+      }
+
+      // Unicidad de numero_lote
+      const dupL = await client.query(
+        'SELECT id_lote FROM lotes WHERE numero_lote=$1', [o.numero_lote]
+      );
+      if (dupL.rows.length > 0) {
+        throw Object.assign(
+          new Error(`Ya existe un lote con número "${o.numero_lote}".`), { status: 409 }
+        );
+      }
+
+      const dpR = await client.query(
+        `INSERT INTO detalle_produccion
+           (id_produccion, id_producto, cantidad_obtenida, unidad_medida)
+         VALUES ($1,$2,$3,'bolsa') RETURNING id_detalle_produccion`,
+        [id_produccion, o.id_producto, o.cantidad_obtenida]
+      );
+      const id_detalle_produccion = dpR.rows[0].id_detalle_produccion;
+
+      // Lote congelado con origen en detalle_produccion (es_transformable=false)
+      await client.query(
+        `INSERT INTO lotes
+           (numero_lote, id_detalle_produccion, fecha_vencimiento, tipo_empaque,
+            cantidad_disponible, id_ubicacion, es_transformable)
+         VALUES ($1,$2,$3,$4,$5,$6, false)`,
+        [
+          o.numero_lote, id_detalle_produccion, o.fecha_vencimiento,
+          o.tipo_empaque || 'Bolsa', o.cantidad_obtenida, o.id_ubicacion || 1,
+        ]
+      );
+    }
+
+    await client.query(
+      `UPDATE produccion
+       SET estado='Finalizada', merma=$1, fecha_finalizacion=LOCALTIMESTAMP
+       WHERE id_produccion=$2`,
+      [merma, id_produccion]
+    );
+
+    await client.query('COMMIT');
+  } catch (e) {
+    await client.query('ROLLBACK');
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
+/* ── ANULAR producción ── */
+async function anular(id_produccion) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const pR = await client.query(
+      'SELECT * FROM produccion WHERE id_produccion=$1', [id_produccion]
+    );
+    const prod = pR.rows[0];
+    if (!prod) {
+      throw Object.assign(new Error('Producción no encontrada.'), { status: 404 });
+    }
+    if (prod.estado !== 'En proceso') {
+      throw Object.assign(
+        new Error('Solo se puede anular una producción "En proceso".'), { status: 409 }
+      );
+    }
+
+    // Marcar como Anulada (no descuentan stock porque aún no finalizó)
+    await client.query(
+      "UPDATE produccion SET estado='Anulada' WHERE id_produccion=$1",
+      [id_produccion]
+    );
+
+    await client.query('COMMIT');
+  } catch (e) {
+    await client.query('ROLLBACK');
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
+module.exports = { listar, findById, iniciar, finalizar, anular };

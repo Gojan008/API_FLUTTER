@@ -1,0 +1,33 @@
+name: api_rest
+description: "Comercializadora Fresas del Oriente — app cliente Flutter."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # Re-exporta flutter/material.dart (convención del proyecto existente).
+  material_ui: ^1.1.0
+
+  # Peticiones HTTP hacia la API REST.
+  http: ^1.5.0
+
+  # Gestión de estado con ChangeNotifier / MultiProvider.
+  provider: ^6.1.5
+
+  # Persistencia del token JWT y preferencia de tema (claro/oscuro).
+  shared_preferences: ^2.3.2
+
+  cupertino_icons: ^1.0.8
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
