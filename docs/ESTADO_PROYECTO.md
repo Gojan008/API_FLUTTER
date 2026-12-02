@@ -1,6 +1,6 @@
 # ESTADO DEL PROYECTO — Comercializadora Fresas del Oriente
 
-**Fecha de última actualización:** 2026-11-25  
+**Fecha de última actualización:** 2026-11-25 (Fase 6 cerrada)  
 **Equipo ADSO Ficha 3312822 — SENA Regional Antioquia**  
 Cliente: Elkin García · metalcristo1980@outlook.com · 3187908587  
 Aprendices: Daniel Felipe Borja Martínez · Angie Melissa Heredia Londoño · Daniel Humberto Parra Montoya
@@ -18,7 +18,7 @@ Aprendices: Daniel Felipe Borja Martínez · Angie Melissa Heredia Londoño · D
 | 4 | Módulos transaccionales | ✅ Completa y verificada | Correcciones post-revisión aplicadas |
 | 5 | Dashboard / métricas | ✅ Completa y verificada | JSON crudos reconciliados |
 | Pre-6 | Correcciones pre-Flutter | ✅ Aprobadas | Ver sección detallada |
-| 6 | App Flutter | ✅ Completa y verificada | `flutter analyze` (0 issues) y `flutter test` (9/9) |
+| 6 | App Flutter | ✅ Completa y verificada | `flutter analyze` 0 issues · `flutter test` 17/17 |
 | 7 | Calidad y pruebas | ✅ Completa y verificada | Smoke test E2E (27/27) + atomicidad + `docs/pruebas.md` |
 | 8 | Despliegue | ✅ Completa y verificada | Desplegado en vivo en Render (`https://api-flutter-d84i.onrender.com`) + Neon DB conectada |
 | 9 | Entrega documental | ✅ Completa y verificada | README técnico completo · Mapa de requisitos · Evidencia HTTP cruda · Diagramas Mermaid |
@@ -470,3 +470,48 @@ Rediseño del frontend con el mismo estilo del prototipo de Figma. SOLO capa `pr
 - **Limitaciones conocidas:**
   - Rate limit y contador de fallos residen en memoria (se resetean al reiniciar Node.js).
   - Los JWT ya emitidos siguen válidos hasta expirar (8h).
+
+---
+
+## FASE 6 — App Flutter ✅
+
+### Pantallas implementadas
+
+| Pantalla | Archivo | Descripción |
+|---|---|---|
+| Login | `login_screen.dart` | Formulario correo/contraseña, validación, mensajes de error API |
+| Home | `home_screen.dart` | Menú RBAC real, **Dashboard primero**, avatar con foto, perfil/logout |
+| Dashboard | `dashboard_screen.dart` | Métricas día/mes, ingresos vs costos, top 5, alertas stock y vencimiento |
+| Ventas | `ventas_screen.dart` | POS maestro-detalle con IVA/descuento en tiempo real + historial + ver detalle + anular |
+| Productos | `productos_screen.dart` | Catálogo + stock en pestañas |
+| Producción | `produccion_screen.dart` | Historial con detalle, registrar nueva producción, finalizar con lotes congelados |
+| Clientes | `clientes_screen.dart` | Listado con buscador |
+| Usuarios/Roles | `usuarios_screen.dart` | Pestañas usuarios y roles, cambio de estado |
+| Perfil | `perfil_screen.dart` | Ver/editar nombre, apellido, teléfono, foto (base64), cerrar sesión siempre visible |
+
+### Arquitectura Flutter
+
+```
+lib/
+├── core/           api_client.dart (baseUrl, JWT, 401→logout) · app_theme.dart (#D86B75)
+├── domain/         entities/ + repositories/ (contratos abstractos)
+├── data/           models/ (fromJson) + repositories/ (implementaciones HTTP)
+└── presentation/   providers/ (ChangeNotifier) + screens/ + widgets/
+```
+
+### Verificaciones finales de Fase 6
+
+```
+flutter analyze  →  No issues found!    ✓
+flutter test     →  17/17 tests passed  ✓
+node --check     →  15 archivos OK      ✓
+```
+
+### Migraciones SQL ejecutadas (antes de Fase 6)
+
+| Script | Acción |
+|---|---|
+| `sql/002_recuperacion_clave.sql` | Tabla `tokens_recuperacion` para recuperación de contraseña |
+| `sql/003_perfil_y_mejoras.sql` | `ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS foto_url text` |
+
+> **Nota para Fase 8 (despliegue):** ejecutar ambos scripts en la BD de Neon si aún no se han aplicado, antes del `git push` a Render.

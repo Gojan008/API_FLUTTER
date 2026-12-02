@@ -12,6 +12,8 @@ class AuthEntity {
   final String nombre;
   final String apellido;
   final String correo;
+  final String? telefono;
+  final String? fotoUrl;
   final String rol;
   final List<PermisoEntity> permisos;
 
@@ -21,6 +23,8 @@ class AuthEntity {
     required this.nombre,
     required this.apellido,
     required this.correo,
+    this.telefono,
+    this.fotoUrl,
     required this.rol,
     required this.permisos,
   });
@@ -28,7 +32,6 @@ class AuthEntity {
   String get nombreCompleto => '$nombre $apellido';
 
   /// Verifica si el usuario tiene el par [permiso]/[privilegio].
-  bool puede(String permiso, String privilegio) => permisos.any(
-        (p) => p.permiso == permiso && p.privilegio == privilegio,
-      );
+  bool puede(String permiso, String privilegio) =>
+      permisos.any((p) => p.permiso == permiso && p.privilegio == privilegio);
 }

@@ -1,9 +1,12 @@
 import 'package:flutter/foundation.dart';
+
 import '../../domain/entities/producto_entity.dart';
 import '../../domain/entities/venta_entity.dart';
 import '../../domain/repositories/venta_repository.dart';
 
 class VentaProvider extends ChangeNotifier {
+  // Expuesto para que las pantallas puedan llamar a métodos del repositorio
+  // directamente (ej. detalle para el sheet maestro-detalle).
   final VentaRepository repository;
   VentaProvider(this.repository);
 
@@ -12,7 +15,7 @@ class VentaProvider extends ChangeNotifier {
   bool loading = false;
   String? error;
 
-  /// Calcula el total estimado del carrito según el tipo de venta (Detal | Mayorista).
+  /// Calcula el total estimado del carrito según el tipo de venta.
   double calcularTotal(
     Map<int, double> carrito,
     List<ProductoEntity> productos,
@@ -32,8 +35,7 @@ class VentaProvider extends ChangeNotifier {
     return total;
   }
 
-  /// Valida que ninguna cantidad del carrito supere el stock vendible disponible.
-  /// Devuelve un mensaje legible en español si hay stock insuficiente, o null si es válido.
+  /// Valida stock del carrito; devuelve mensaje de error o null si es válido.
   String? validarStockCarrito(
     Map<int, double> carrito,
     List<StockProductoEntity> stock,
@@ -55,13 +57,18 @@ class VentaProvider extends ChangeNotifier {
   }
 
   Future<void> cargar({String busqueda = '', bool? estado}) async {
-    loading = true; error = null; notifyListeners();
+    loading = true;
+    error = null;
+    notifyListeners();
     try {
       ventas = await repository.listar(busqueda: busqueda, estado: estado);
     } catch (e) {
       error = e.toString();
       if (kDebugMode) debugPrint('VentaProvider.cargar -> $e');
-    } finally { loading = false; notifyListeners(); }
+    } finally {
+      loading = false;
+      notifyListeners();
+    }
   }
 
   Future<bool> crear({
@@ -70,7 +77,9 @@ class VentaProvider extends ChangeNotifier {
     required List<ItemVentaEntity> items,
     required List<PagoVentaEntity> pagos,
   }) async {
-    loading = true; error = null; notifyListeners();
+    loading = true;
+    error = null;
+    notifyListeners();
     try {
       final v = await repository.crear(
         numeroDocumento: numeroDocumento,
@@ -80,11 +89,13 @@ class VentaProvider extends ChangeNotifier {
       );
       ventaActual = v;
       ventas.insert(0, v);
-      loading = false; notifyListeners();
+      loading = false;
+      notifyListeners();
       return true;
     } catch (e) {
       error = e.toString();
-      loading = false; notifyListeners();
+      loading = false;
+      notifyListeners();
       return false;
     }
   }
@@ -97,6 +108,10 @@ class VentaProvider extends ChangeNotifier {
       if (i != -1) ventas[i] = v;
       notifyListeners();
       return true;
-    } catch (e) { error = e.toString(); notifyListeners(); return false; }
+    } catch (e) {
+      error = e.toString();
+      notifyListeners();
+      return false;
+    }
   }
 }

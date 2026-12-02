@@ -14,6 +14,7 @@ app.use(express.json());
 
 // Rutas
 app.use('/api/auth',        require('./routes/auth.routes'));
+app.use('/api/perfil',      require('./routes/perfil.routes'));
 app.use('/api/usuarios',    require('./routes/usuarios.routes'));
 app.use('/api/roles',       require('./routes/roles.routes'));
 app.use('/api',             require('./routes/catalogos.routes'));   // /api/departamentos, /municipios, /ubicaciones, /categorias

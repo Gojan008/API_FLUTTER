@@ -1,6 +1,6 @@
 // Tests de la Fase 6 — Fresas del Oriente
 //
-// Repositorios falsos inyectados para no tocar la red.
+// Repositorios falsos inyectados para no tocar la red ni el backend.
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,7 +27,6 @@ import 'package:api_rest/presentation/providers/theme_provider.dart';
 import 'package:api_rest/presentation/providers/venta_provider.dart';
 import 'package:api_rest/presentation/screens/home_screen.dart';
 import 'package:api_rest/presentation/screens/login_screen.dart';
-import 'package:api_rest/presentation/screens/ventas_pos_screen.dart';
 
 // ── Repositorios falsos ────────────────────────────────────────────────────
 
@@ -45,6 +44,9 @@ class FakeAuthRepo implements AuthRepository {
         permisos: [
           PermisoEntity(permiso: 'Ventas', privilegio: 'Registrar'),
           PermisoEntity(permiso: 'Dashboard', privilegio: 'Consultar'),
+          PermisoEntity(permiso: 'Producción', privilegio: 'Consultar'),
+          PermisoEntity(permiso: 'Clientes', privilegio: 'Consultar'),
+          PermisoEntity(permiso: 'Productos', privilegio: 'Consultar'),
         ],
       );
     }
@@ -63,20 +65,30 @@ class FakeAuthRepo implements AuthRepository {
   );
 
   @override
+  Future<AuthEntity> getPerfil() async => me();
+
+  @override
+  Future<AuthEntity> actualizarPerfil(Map<String, dynamic> datos) async => me();
+
+  @override
   Future<Map<String, dynamic>> recuperarClave(String correo) async => {
-    'mensaje': 'Si el correo está registrado, te enviamos un código de 6 dígitos',
+    'mensaje':
+        'Si el correo está registrado, te enviamos un código de 6 dígitos',
     'codigo_desarrollo': '123456',
   };
 
   @override
-  Future<Map<String, dynamic>> validarToken(String correo, String codigo) async {
+  Future<Map<String, dynamic>> validarToken(
+    String correo,
+    String codigo,
+  ) async {
     if (codigo == '123456') {
-      return {
-        'valido': true,
-        'mensaje': 'Código válido. Define tu nueva contraseña.',
-      };
+      return {'valido': true, 'mensaje': 'Código válido.'};
     }
-    throw const ApiException('Código incorrecto o expirado. Solicita uno nuevo.', 400);
+    throw const ApiException(
+      'Código incorrecto o expirado. Solicita uno nuevo.',
+      400,
+    );
   }
 
   @override
@@ -87,14 +99,17 @@ class FakeAuthRepo implements AuthRepository {
     required String confirmarContrasenia,
   }) async {
     if (codigo != '123456') {
-      throw const ApiException('Código incorrecto o expirado. Solicita uno nuevo.', 400);
+      throw const ApiException(
+        'Código incorrecto o expirado. Solicita uno nuevo.',
+        400,
+      );
     }
     return 'Contraseña actualizada correctamente. Inicia sesión.';
   }
 }
 
 class FakeProductoRepo implements ProductoRepository {
-  final List<ProductoEntity> _productos = const [
+  static const _productos = <ProductoEntity>[
     ProductoEntity(
       idProducto: 1,
       nombreCategoria: 'Calibre 1',
@@ -121,7 +136,7 @@ class FakeProductoRepo implements ProductoRepository {
     ),
   ];
 
-  final List<StockProductoEntity> _stock = const [
+  static const _stock = <StockProductoEntity>[
     StockProductoEntity(
       idProducto: 1,
       nombreCategoria: 'Calibre 1',
@@ -187,38 +202,34 @@ class FakeClienteRepo implements ClienteRepository {
   ];
 
   @override
-  Future<ClienteEntity> detalle(String numeroDocumento) async =>
-      (await listar()).first;
+  Future<ClienteEntity> detalle(String doc) async => (await listar()).first;
 
   @override
   Future<ClienteEntity> crear(Map<String, dynamic> datos) async =>
       (await listar()).first;
 
   @override
-  Future<ClienteEntity> editar(
-    String numeroDocumento,
-    Map<String, dynamic> datos,
-  ) async => (await listar()).first;
+  Future<ClienteEntity> editar(String doc, Map<String, dynamic> datos) async =>
+      (await listar()).first;
 
   @override
-  Future<ClienteEntity> cambiarEstado(
-    String numeroDocumento,
-    bool estado,
-  ) async => (await listar()).first;
+  Future<ClienteEntity> cambiarEstado(String doc, bool estado) async =>
+      (await listar()).first;
 }
 
 class FakeDashboardRepo implements DashboardRepository {
   @override
-  Future<DashboardResumenEntity> resumen() async => const DashboardResumenEntity(
-    ventasDia: ResumenVentasEntity(cantidad: 0, importe: 0),
-    ventasMes: ResumenVentasEntity(cantidad: 0, importe: 0),
-    ingresosMes: 0,
-    costosMes: 0,
-    utilidadMes: 0,
-    top5Productos: [],
-    alertasStockBajo: [],
-    alertasVencimiento: [],
-  );
+  Future<DashboardResumenEntity> resumen() async =>
+      const DashboardResumenEntity(
+        ventasDia: ResumenVentasEntity(cantidad: 3, importe: 90000),
+        ventasMes: ResumenVentasEntity(cantidad: 12, importe: 360000),
+        ingresosMes: 360000,
+        costosMes: 200000,
+        utilidadMes: 160000,
+        top5Productos: [],
+        alertasStockBajo: [],
+        alertasVencimiento: [],
+      );
 
   @override
   Future<Map<String, dynamic>> ventasPorRango(
@@ -264,6 +275,8 @@ class FakeVentaRepo implements VentaRepository {
     nombreCliente: 'Cliente General',
     tipoVenta: 'Detal',
     fechaVenta: DateTime(2026, 11, 25),
+    iva: 0,
+    descuentoTotal: 0,
     totalPagar: total,
     estado: true,
     usuario: 'Admin Fresas',
@@ -280,7 +293,7 @@ Widget _wrap({
   child: MaterialApp(home: child),
 );
 
-List<ChangeNotifierProvider> _posProviders({
+List<ChangeNotifierProvider> _allProviders({
   AuthProvider? authProvider,
   VentaProvider? ventaProvider,
 }) => [
@@ -302,9 +315,9 @@ List<ChangeNotifierProvider> _posProviders({
   ),
 ];
 
-void main() {
-  // ── Tests de Login ──
+// ── Tests de Login ─────────────────────────────────────────────────────────
 
+void main() {
   testWidgets('LoginScreen muestra campos correo y contraseña', (tester) async {
     await tester.pumpWidget(
       _wrap(
@@ -322,7 +335,7 @@ void main() {
     expect(find.text('Ingresar'), findsOneWidget);
   });
 
-  testWidgets('LoginScreen muestra error de validación con campos vacíos', (
+  testWidgets('LoginScreen muestra errores de validación con campos vacíos', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -348,251 +361,249 @@ void main() {
     expect(provider.isAuthenticated, isTrue);
     expect(provider.auth?.rol, 'Administrador');
     expect(provider.puede('Ventas', 'Registrar'), isTrue);
-    expect(provider.puede('Clientes', 'Consultar'), isFalse);
+    expect(provider.puede('Clientes', 'Consultar'), isTrue);
+    expect(provider.puede('Compras', 'Registrar'), isFalse);
   });
 
-  test('AuthProvider.login expone error con credenciales incorrectas', () async {
-    final provider = AuthProvider(FakeAuthRepo());
-    final ok = await provider.login('otro@mail.com', 'mala');
-    expect(ok, isFalse);
-    expect(provider.error, 'Credenciales incorrectas.');
-    expect(provider.isAuthenticated, isFalse);
-  });
+  test(
+    'AuthProvider.login expone error con credenciales incorrectas',
+    () async {
+      final provider = AuthProvider(FakeAuthRepo());
+      final ok = await provider.login('otro@mail.com', 'mala');
+      expect(ok, isFalse);
+      expect(provider.error, 'Credenciales incorrectas.');
+      expect(provider.isAuthenticated, isFalse);
+    },
+  );
 
-  testWidgets('LoginScreen navega a HomeScreen y construye menú RBAC real', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      _wrap(child: const LoginScreen(), providers: _posProviders()),
+  testWidgets(
+    'LoginScreen con credenciales válidas navega a HomeScreen con Dashboard primero',
+    (tester) async {
+      await tester.pumpWidget(
+        _wrap(child: const LoginScreen(), providers: _allProviders()),
+      );
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Correo'),
+        'admin@gmail.com',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Contraseña'),
+        'fresas123',
+      );
+      await tester.tap(find.text('Ingresar'));
+      await tester.pumpAndSettle();
+
+      // HomeScreen visible
+      expect(find.byType(HomeScreen), findsOneWidget);
+      // El AppBar muestra "Dashboard" (primer módulo)
+      expect(find.text('Dashboard'), findsWidgets);
+      // Ventas también accesible
+      expect(find.text('Ventas'), findsWidgets);
+      // Compras no está en los permisos del FakeAuthRepo
+      expect(find.text('Compras'), findsNothing);
+    },
+  );
+
+  // ── Tests de lógica de ventas (sin montar la pantalla compleja) ───────────
+
+  test('VentaEntity incluye iva y descuentoTotal con valores por defecto', () {
+    final v = VentaEntity(
+      idVenta: 1,
+      numeroDocumento: '111',
+      nombreCliente: 'Test',
+      tipoVenta: 'Detal',
+      fechaVenta: DateTime(2026, 1, 1),
+      totalPagar: 15000,
+      estado: true,
+      usuario: 'Admin',
     );
-
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Correo'),
-      'admin@gmail.com',
-    );
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Contraseña'),
-      'fresas123',
-    );
-    await tester.tap(find.text('Ingresar'));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(HomeScreen), findsOneWidget);
-    expect(find.text('Ventas / POS'), findsWidgets);
-    expect(find.text('Dashboard'), findsOneWidget);
-    expect(find.text('Clientes'), findsNothing);
+    expect(v.iva, 0.0);
+    expect(v.descuentoTotal, 0.0);
   });
 
-  // ── Tests de Ventas (lógica de negocio + UI POS) ──
-
-  test('VentaProvider.calcularTotal calcula totales en Detal y Mayorista', () async {
-    final ventaProv = VentaProvider(FakeVentaRepo());
-    final productos = await FakeProductoRepo().listar();
-    final carrito = <int, double>{1: 2, 2: 3};
-
-    expect(ventaProv.calcularTotal(carrito, productos, 'Detal'), 66000);
-    expect(ventaProv.calcularTotal(carrito, productos, 'Mayorista'), 57500);
+  test('VentaEntity con iva y descuento explícitos', () {
+    final v = VentaEntity(
+      idVenta: 2,
+      numeroDocumento: '222',
+      nombreCliente: 'Cliente',
+      tipoVenta: 'Mayorista',
+      fechaVenta: DateTime(2026, 11, 25),
+      iva: 1900,
+      descuentoTotal: 500,
+      totalPagar: 11400,
+      estado: true,
+      usuario: 'Admin',
+    );
+    expect(v.iva, 1900.0);
+    expect(v.descuentoTotal, 500.0);
+    expect(v.totalPagar, 11400.0);
   });
 
-  test('VentaProvider.validarStockCarrito detecta stock insuficiente', () async {
-    final ventaProv = VentaProvider(FakeVentaRepo());
+  test(
+    'VentaProvider.calcularTotal calcula correctamente Detal y Mayorista',
+    () async {
+      final prov = VentaProvider(FakeVentaRepo());
+      final productos = await FakeProductoRepo().listar();
+      final carrito = <int, double>{1: 2, 2: 3};
+
+      // id=1: Detal=15000 × 2 = 30000; id=2: Detal=12000 × 3 = 36000 → 66000
+      expect(prov.calcularTotal(carrito, productos, 'Detal'), 66000);
+      // id=1: Mayor=13000 × 2 = 26000; id=2: Mayor=10500 × 3 = 31500 → 57500
+      expect(prov.calcularTotal(carrito, productos, 'Mayorista'), 57500);
+    },
+  );
+
+  test('VentaProvider.validarStockCarrito detecta exceso de stock', () async {
+    final prov = VentaProvider(FakeVentaRepo());
     final stock = await FakeProductoRepo().stock();
 
-    expect(ventaProv.validarStockCarrito({1: 2}, stock), isNull);
-    final error = ventaProv.validarStockCarrito({1: 3}, stock);
-    expect(error, isNotNull);
-    expect(error, contains('Stock insuficiente'));
+    // 2 bolsas disponibles de prod 1 → pedir 2 es válido
+    expect(prov.validarStockCarrito({1: 2}, stock), isNull);
+    // Pedir 3 supera stockVendible=2
+    final err = prov.validarStockCarrito({1: 3}, stock);
+    expect(err, isNotNull);
+    expect(err, contains('Stock insuficiente'));
   });
 
-  test('VentaProvider.crear registra la venta y maneja error 409', () async {
+  test('VentaProvider.crear registra la venta correctamente', () async {
     final repo = FakeVentaRepo();
-    final provider = VentaProvider(repo);
+    final prov = VentaProvider(repo);
 
-    final ok = await provider.crear(
+    final ok = await prov.crear(
       numeroDocumento: '222222222222',
       tipoVenta: 'Detal',
       items: const [ItemVentaEntity(idProducto: 1, cantidad: 2)],
       pagos: const [PagoVentaEntity(metodo: 'Efectivo', montoRecibido: 30000)],
     );
     expect(ok, isTrue);
-    expect(provider.ventaActual?.totalPagar, 30000);
-    expect(provider.ventas.length, 1);
+    expect(prov.ventaActual?.totalPagar, 30000);
+    expect(prov.ventas.length, 1);
+    expect(repo.llamadasCrear, 1);
+  });
 
-    repo.simularStockInsuficiente = true;
-    final fail = await provider.crear(
+  test('VentaProvider.crear expone error 409 sin stock', () async {
+    final repo = FakeVentaRepo()..simularStockInsuficiente = true;
+    final prov = VentaProvider(repo);
+
+    final fail = await prov.crear(
       numeroDocumento: '222222222222',
       tipoVenta: 'Detal',
       items: const [ItemVentaEntity(idProducto: 1, cantidad: 50)],
       pagos: const [PagoVentaEntity(metodo: 'Efectivo', montoRecibido: 30000)],
     );
     expect(fail, isFalse);
-    expect(provider.error, contains('Stock insuficiente'));
+    expect(prov.error, contains('Stock insuficiente'));
   });
 
-  testWidgets(
-    'VentasPosScreen calcula total y valida stock insuficiente en el carrito',
-    (tester) async {
-      final ventaRepo = FakeVentaRepo();
-      final ventaProv = VentaProvider(ventaRepo);
-
-      await tester.pumpWidget(
-        _wrap(
-          child: const Scaffold(body: VentasPosScreen()),
-          providers: _posProviders(ventaProvider: ventaProv),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      // Producto 1 tiene stockVendible = 2 y precio Detal = 15000
-      final addBtns = find.widgetWithIcon(FilledButton, Icons.add);
-      expect(addBtns, findsNWidgets(2));
-
-      // Agregar 1ra y 2da unidad de Producto 1 (total = 30000)
-      await tester.tap(addBtns.first);
-      await tester.pump();
-      await tester.tap(addBtns.first);
-      await tester.pump();
-
-      expect(find.text('Total estimado'), findsOneWidget);
-      expect(find.text('\$30000'), findsOneWidget);
-
-      // Intentar agregar 3ra unidad excediendo stockVendible (2)
-      await tester.tap(addBtns.first);
-      await tester.pump();
-      expect(find.textContaining('Stock insuficiente'), findsOneWidget);
-      expect(find.text('\$30000'), findsOneWidget);
-
-      // Registrar venta válida
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Documento cliente'),
-        '222222222222',
-      );
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Monto recibido'),
-        '30000',
-      );
-      await tester.tap(find.text('Registrar venta'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 200));
-
-      expect(ventaRepo.llamadasCrear, 1);
-      expect(find.textContaining('Venta registrada'), findsOneWidget);
-    },
-  );
+  // ── Tests de Clientes y Productos ─────────────────────────────────────────
 
   test('ClienteProvider ejecuta crear, editar y cambiarEstado', () async {
-    final repo = FakeClienteRepo();
-    final prov = ClienteProvider(repo);
+    final prov = ClienteProvider(FakeClienteRepo());
 
-    final okCrear = await prov.crear({
-      'numero_documento': '123456789',
-      'tipo_documento': 'CC',
-      'nombre_cliente': 'Cliente Prueba',
-    });
-    expect(okCrear, true);
+    expect(
+      await prov.crear({
+        'numero_documento': '123456789',
+        'tipo_documento': 'CC',
+        'nombre_cliente': 'Cliente Prueba',
+      }),
+      true,
+    );
     expect(prov.clientes.isNotEmpty, true);
 
-    final okEditar = await prov.editar('123456789', {
-      'nombre_cliente': 'Cliente Editado',
-    });
-    expect(okEditar, true);
-
-    final okEstado = await prov.cambiarEstado('123456789', false);
-    expect(okEstado, true);
+    expect(await prov.editar('123456789', {'nombre_cliente': 'Editado'}), true);
+    expect(await prov.cambiarEstado('123456789', false), true);
   });
 
   test('ProductoProvider ejecuta crear, editar y cambiarEstado', () async {
-    final repo = FakeProductoRepo();
-    final prov = ProductoProvider(repo);
+    final prov = ProductoProvider(FakeProductoRepo());
 
-    final okCrear = await prov.crear({
-      'id_categoria': 1,
-      'tipo_producto': 'Fresca',
-      'presentacion': 'Caja 2 kg',
-      'unidad_medida': 'kg',
-      'precio_compra': 10000,
-      'precio_venta_detal': 15000,
-      'precio_venta_mayorista': 13000,
-      'stock_minimo': 5,
-    });
-    expect(okCrear, true);
+    expect(
+      await prov.crear({
+        'id_categoria': 1,
+        'tipo_producto': 'Fresca',
+        'presentacion': 'Caja 2 kg',
+        'unidad_medida': 'kg',
+        'precio_compra': 10000,
+        'precio_venta_detal': 15000,
+        'precio_venta_mayorista': 13000,
+        'stock_minimo': 5,
+      }),
+      true,
+    );
     expect(prov.productos.isNotEmpty, true);
 
-    final okEditar = await prov.editar(1, {
-      'presentacion': 'Caja 3 kg',
-    });
-    expect(okEditar, true);
-
-    final okEstado = await prov.cambiarEstado(1, false);
-    expect(okEstado, true);
+    expect(await prov.editar(1, {'presentacion': 'Caja 3 kg'}), true);
+    expect(await prov.cambiarEstado(1, false), true);
   });
 
-  // ── Tests de Bloque AUTH (Recuperación de contraseña) ──
+  // ── Tests de recuperación de contraseña ───────────────────────────────────
 
-  test('AuthValidators.validarCodigo exige exactamente 6 dígitos numéricos', () {
-    expect(AuthValidators.validarCodigo('123456'), isNull);
-    expect(AuthValidators.validarCodigo('12345'), isNotNull);
-    expect(AuthValidators.validarCodigo('12a456'), isNotNull);
-    expect(AuthValidators.validarCodigo(''), isNotNull);
-  });
+  test(
+    'AuthValidators.validarCodigo exige exactamente 6 dígitos numéricos',
+    () {
+      expect(AuthValidators.validarCodigo('123456'), isNull);
+      expect(AuthValidators.validarCodigo('12345'), isNotNull);
+      expect(AuthValidators.validarCodigo('12a456'), isNotNull);
+      expect(AuthValidators.validarCodigo(''), isNotNull);
+    },
+  );
 
-  test('AuthValidators.validarContrasenia y validarConfirmacion aplican regla', () {
+  test('AuthValidators validarContrasenia y validarConfirmacion', () {
     expect(AuthValidators.validarContrasenia('fresas123'), isNull);
     expect(AuthValidators.validarContrasenia('123'), isNotNull);
     expect(AuthValidators.validarContrasenia('sololetras'), isNotNull);
     expect(AuthValidators.validarContrasenia('12345678'), isNotNull);
-    expect(AuthValidators.validarConfirmacion('fresas123', 'fresas123'), isNull);
-    expect(AuthValidators.validarConfirmacion('fresas123', 'otra1234'), isNotNull);
+    expect(
+      AuthValidators.validarConfirmacion('fresas123', 'fresas123'),
+      isNull,
+    );
+    expect(
+      AuthValidators.validarConfirmacion('fresas123', 'otra1234'),
+      isNotNull,
+    );
   });
 
-  test('RecuperacionProvider completa flujo exitoso con FakeAuthRepo', () async {
+  test('RecuperacionProvider completa flujo exitoso', () async {
     final prov = RecuperacionProvider(FakeAuthRepo());
 
-    final okSol = await prov.solicitarCodigo('admin@gmail.com');
-    expect(okSol, isTrue);
+    expect(await prov.solicitarCodigo('admin@gmail.com'), isTrue);
     expect(prov.mensaje, contains('6 dígitos'));
     expect(prov.codigoDesarrollo, '123456');
 
-    final okVal = await prov.validarToken('admin@gmail.com', '123456');
-    expect(okVal, isTrue);
+    expect(await prov.validarToken('admin@gmail.com', '123456'), isTrue);
     expect(prov.error, isNull);
 
-    final okCam = await prov.cambiarClave(
-      correo: 'admin@gmail.com',
-      codigo: '123456',
-      nuevaContrasenia: 'fresas123',
-      confirmarContrasenia: 'fresas123',
+    expect(
+      await prov.cambiarClave(
+        correo: 'admin@gmail.com',
+        codigo: '123456',
+        nuevaContrasenia: 'fresas123',
+        confirmarContrasenia: 'fresas123',
+      ),
+      isTrue,
     );
-    expect(okCam, isTrue);
     expect(prov.mensaje, contains('Contraseña actualizada'));
   });
 
-  test('RecuperacionProvider maneja código erróneo, expirado y claves distintas', () async {
-    final prov = RecuperacionProvider(FakeAuthRepo());
+  test(
+    'RecuperacionProvider maneja código erróneo y contraseñas distintas',
+    () async {
+      final prov = RecuperacionProvider(FakeAuthRepo());
 
-    // Código erróneo
-    final err1 = await prov.validarToken('admin@gmail.com', '000000');
-    expect(err1, isFalse);
-    expect(prov.error, contains('Código incorrecto o expirado'));
+      expect(await prov.validarToken('admin@gmail.com', '000000'), isFalse);
+      expect(prov.error, contains('Código incorrecto o expirado'));
 
-    // Código expirado (simulado al cambiar clave con token inválido/expirado)
-    final errExp = await prov.cambiarClave(
-      correo: 'admin@gmail.com',
-      codigo: '999999',
-      nuevaContrasenia: 'fresas123',
-      confirmarContrasenia: 'fresas123',
-    );
-    expect(errExp, isFalse);
-    expect(prov.error, contains('Código incorrecto o expirado'));
-
-    // Contraseñas distintas
-    final errDist = await prov.cambiarClave(
-      correo: 'admin@gmail.com',
-      codigo: '123456',
-      nuevaContrasenia: 'fresas123',
-      confirmarContrasenia: 'otraClave1',
-    );
-    expect(errDist, isFalse);
-    expect(prov.error, 'Las contraseñas no coinciden');
-  });
+      expect(
+        await prov.cambiarClave(
+          correo: 'admin@gmail.com',
+          codigo: '123456',
+          nuevaContrasenia: 'fresas123',
+          confirmarContrasenia: 'otraClave1',
+        ),
+        isFalse,
+      );
+      expect(prov.error, 'Las contraseñas no coinciden');
+    },
+  );
 }

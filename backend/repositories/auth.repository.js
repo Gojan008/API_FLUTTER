@@ -15,6 +15,7 @@ async function findUserByEmail(correo) {
       u.correo,
       u.contrasenia,
       u.telefono,
+      u.foto_url,
       u.estado,
       r.nombre_rol AS rol,
       COALESCE(
@@ -50,6 +51,7 @@ async function findUserById(id_usuario) {
       u.apellido,
       u.correo,
       u.telefono,
+      u.foto_url,
       u.estado,
       r.nombre_rol AS rol,
       COALESCE(

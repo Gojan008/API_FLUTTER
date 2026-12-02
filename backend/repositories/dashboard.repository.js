@@ -130,6 +130,37 @@ async function resumen(diasAlerta) {
     [diasAlerta]
   );
 
+  // ── Desglose por tipo de venta del mes ──
+  const desgloseTipoR = await pool.query(`
+    SELECT
+      COUNT(*) FILTER (WHERE tipo_venta = 'Detal')::int AS detal_cantidad,
+      COALESCE(SUM(total_pagar) FILTER (WHERE tipo_venta = 'Detal'), 0)::numeric(12,2) AS detal_importe,
+      COUNT(*) FILTER (WHERE tipo_venta = 'Mayorista')::int AS mayorista_cantidad,
+      COALESCE(SUM(total_pagar) FILTER (WHERE tipo_venta = 'Mayorista'), 0)::numeric(12,2) AS mayorista_importe
+    FROM ventas
+    WHERE estado = true
+      AND DATE_TRUNC('month', fecha_venta) = DATE_TRUNC('month', CURRENT_DATE)
+  `);
+
+  // ── Producción reciente ──
+  const produccionRecienteR = await pool.query(`
+    SELECT
+      pr.id_produccion,
+      pr.fecha_produccion,
+      pr.estado,
+      pr.cantidad_a_procesar,
+      pr.merma,
+      l.numero_lote,
+      COALESCE(SUM(dp.cantidad_obtenida), 0)::numeric(12,2) AS total_obtenido,
+      COALESCE(MAX(dp.unidad_medida), 'bolsa') AS unidad_medida
+    FROM produccion pr
+    JOIN lotes l ON l.id_lote = pr.id_lote_origen
+    LEFT JOIN detalle_produccion dp ON dp.id_produccion = pr.id_produccion
+    GROUP BY pr.id_produccion, pr.fecha_produccion, pr.estado, pr.cantidad_a_procesar, pr.merma, l.numero_lote
+    ORDER BY pr.fecha_produccion DESC
+    LIMIT 5
+  `);
+
   return {
     ventas_dia: {
       cantidad: Number(ventasDiaR.rows[0].cantidad),
@@ -139,6 +170,13 @@ async function resumen(diasAlerta) {
       cantidad: Number(ventasMesR.rows[0].cantidad),
       importe:  Number(ventasMesR.rows[0].importe),
     },
+    desglose_tipo_venta_mes: {
+      detal_cantidad: Number(desgloseTipoR.rows[0].detal_cantidad),
+      detal_importe: Number(desgloseTipoR.rows[0].detal_importe),
+      mayorista_cantidad: Number(desgloseTipoR.rows[0].mayorista_cantidad),
+      mayorista_importe: Number(desgloseTipoR.rows[0].mayorista_importe),
+    },
+    produccion_reciente: produccionRecienteR.rows,
     ingresos_mes: Number(ingresosMesR.rows[0].ingresos),
     costos_mes:   Number(costosMesR.rows[0].costos),
     utilidad_mes: Math.round(

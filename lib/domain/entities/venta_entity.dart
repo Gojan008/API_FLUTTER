@@ -6,7 +6,7 @@ class ItemVentaEntity {
 }
 
 class PagoVentaEntity {
-  final String metodo;        // Efectivo | Transferencia
+  final String metodo; // Efectivo | Transferencia
   final double montoRecibido;
   final String? referencia;
 
@@ -45,8 +45,10 @@ class VentaEntity {
   final int idVenta;
   final String numeroDocumento;
   final String nombreCliente;
-  final String tipoVenta;     // Detal | Mayorista
+  final String tipoVenta; // Detal | Mayorista
   final DateTime fechaVenta;
+  final double iva;
+  final double descuentoTotal;
   final double totalPagar;
   final bool estado;
   final String? motivoAnulacion;
@@ -60,6 +62,8 @@ class VentaEntity {
     required this.nombreCliente,
     required this.tipoVenta,
     required this.fechaVenta,
+    this.iva = 0,
+    this.descuentoTotal = 0,
     required this.totalPagar,
     required this.estado,
     this.motivoAnulacion,

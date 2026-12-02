@@ -70,7 +70,7 @@ class FresasApp extends StatelessWidget {
         ),
       ],
       child: Consumer<ThemeProvider>(
-        builder: (_, tp, _) => MaterialApp(
+        builder: (_, tp, child) => MaterialApp(
           navigatorKey: navigatorKey,
           title: 'Fresas del Oriente',
           debugShowCheckedModeBanner: false,
@@ -78,6 +78,7 @@ class FresasApp extends StatelessWidget {
           darkTheme: AppTheme.dark(),
           themeMode: tp.mode,
           home: const _AppStart(),
+          routes: {'/': (ctx) => const LoginScreen()},
           // Registrar el callback de 401 -> ir a Login
           builder: (context, child) {
             ApiClient.onUnauthorized = () {

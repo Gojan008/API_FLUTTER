@@ -4,12 +4,13 @@ import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/theme_provider.dart';
 import 'login_screen.dart';
-import 'ventas_pos_screen.dart';
-import 'productos_screen.dart';
 import 'dashboard_screen.dart';
+import 'ventas_screen.dart';
+import 'productos_screen.dart';
 import 'produccion_screen.dart';
 import 'clientes_screen.dart';
 import 'usuarios_screen.dart';
+import 'perfil_screen.dart';
 
 /// Entrada de menú lateral.
 class _MenuItem {
@@ -28,13 +29,21 @@ class _MenuItem {
   });
 }
 
+// Dashboard primero → es la pantalla inicial (_idx = 0)
 const _menuItems = [
+  _MenuItem(
+    permiso: 'Dashboard',
+    privilegio: 'Consultar',
+    icon: Icons.dashboard_outlined,
+    label: 'Dashboard',
+    screen: DashboardScreen(),
+  ),
   _MenuItem(
     permiso: 'Ventas',
     privilegio: 'Registrar',
     icon: Icons.point_of_sale,
-    label: 'Ventas / POS',
-    screen: VentasPosScreen(),
+    label: 'Ventas',
+    screen: VentasScreen(),
   ),
   _MenuItem(
     permiso: 'Productos',
@@ -42,13 +51,6 @@ const _menuItems = [
     icon: Icons.inventory_2_outlined,
     label: 'Productos / Stock',
     screen: ProductosScreen(),
-  ),
-  _MenuItem(
-    permiso: 'Dashboard',
-    privilegio: 'Consultar',
-    icon: Icons.dashboard_outlined,
-    label: 'Dashboard',
-    screen: DashboardScreen(),
   ),
   _MenuItem(
     permiso: 'Producción',
@@ -86,6 +88,20 @@ class _HomeScreenState extends State<HomeScreen> {
   List<_MenuItem> _accesibles(AuthProvider auth) =>
       _menuItems.where((m) => auth.puede(m.permiso, m.privilegio)).toList();
 
+  Future<void> _logout(AuthProvider auth) async {
+    await auth.logout();
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+      (_) => false,
+    );
+  }
+
+  void _irAPerfil() {
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const PerfilScreen()));
+  }
+
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
@@ -106,52 +122,63 @@ class _HomeScreenState extends State<HomeScreen> {
       appBar: AppBar(
         title: Text(items[idx].label),
         actions: [
+          // Toggle claro/oscuro
           IconButton(
             icon: Icon(theme.isDark ? Icons.light_mode : Icons.dark_mode),
             tooltip: 'Cambiar tema',
             onPressed: theme.toggle,
           ),
+          // Avatar → abre menú con Perfil y Cerrar sesión
           PopupMenuButton<String>(
-            icon: CircleAvatar(
-              backgroundColor: cs.primaryContainer,
-              child: Text(
-                auth.auth?.nombre.isNotEmpty == true
-                    ? auth.auth!.nombre[0].toUpperCase()
-                    : '?',
-                style: TextStyle(color: cs.onPrimaryContainer),
-              ),
-            ),
+            icon: _AvatarIcon(auth: auth, cs: cs),
+            tooltip: 'Mi cuenta',
             itemBuilder: (_) => [
               PopupMenuItem(
                 enabled: false,
-                child: Text(
-                  auth.auth?.nombreCompleto ?? '',
-                  style: const TextStyle(fontWeight: FontWeight.bold),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      auth.auth?.nombreCompleto ?? '',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    Text(
+                      auth.auth?.rol ?? '',
+                      style: const TextStyle(fontSize: 12, color: Colors.grey),
+                    ),
+                  ],
                 ),
               ),
-              PopupMenuItem(enabled: false, child: Text(auth.auth?.rol ?? '')),
               const PopupMenuDivider(),
               const PopupMenuItem(
+                value: 'perfil',
+                child: Row(
+                  children: [
+                    Icon(Icons.person_outline),
+                    SizedBox(width: 8),
+                    Text('Mi perfil'),
+                  ],
+                ),
+              ),
+              const PopupMenuItem(
                 value: 'logout',
-                child: Text('Cerrar sesión'),
+                child: Row(
+                  children: [
+                    Icon(Icons.logout),
+                    SizedBox(width: 8),
+                    Text('Cerrar sesión'),
+                  ],
+                ),
               ),
             ],
-            onSelected: (v) async {
-              if (v == 'logout') {
-                final nav = Navigator.of(context);
-                await auth.logout();
-                if (!mounted) return;
-                nav.pushAndRemoveUntil(
-                  MaterialPageRoute(builder: (_) => const LoginScreen()),
-                  (_) => false,
-                );
-              }
+            onSelected: (v) {
+              if (v == 'logout') _logout(auth);
+              if (v == 'perfil') _irAPerfil();
             },
           ),
           const SizedBox(width: 8),
         ],
       ),
-      // Menú lateral en pantallas anchas; NavigationBar en móvil/estrecho
       body: LayoutBuilder(
         builder: (context, constraints) {
           if (constraints.maxWidth >= 600) {
@@ -192,6 +219,35 @@ class _HomeScreenState extends State<HomeScreen> {
                 .toList(),
           );
         },
+      ),
+    );
+  }
+}
+
+/// Avatar circular con foto o iniciales.
+class _AvatarIcon extends StatelessWidget {
+  final AuthProvider auth;
+  final ColorScheme cs;
+  const _AvatarIcon({required this.auth, required this.cs});
+
+  @override
+  Widget build(BuildContext context) {
+    final fotoUrl = auth.auth?.fotoUrl;
+    if (fotoUrl != null && fotoUrl.isNotEmpty) {
+      return CircleAvatar(
+        radius: 16,
+        backgroundImage: NetworkImage(fotoUrl),
+        backgroundColor: cs.primaryContainer,
+      );
+    }
+    return CircleAvatar(
+      radius: 16,
+      backgroundColor: cs.primaryContainer,
+      child: Text(
+        auth.auth?.nombre.isNotEmpty == true
+            ? auth.auth!.nombre[0].toUpperCase()
+            : '?',
+        style: TextStyle(color: cs.onPrimaryContainer, fontSize: 13),
       ),
     );
   }

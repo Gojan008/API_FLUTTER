@@ -25,6 +25,9 @@ class AuthProvider extends ChangeNotifier {
   bool _loading = false;
   bool get loading => _loading;
 
+  bool _loadingPerfil = false;
+  bool get loadingPerfil => _loadingPerfil;
+
   /// Verifica si hay token guardado y lo refresca con /me.
   Future<void> checkSession() async {
     final prefs = await SharedPreferences.getInstance();
@@ -68,6 +71,34 @@ class AuthProvider extends ChangeNotifier {
     _auth = null;
     _status = AuthStatus.unauthenticated;
     notifyListeners();
+  }
+
+  /// Recarga el perfil desde /api/perfil y actualiza el estado global.
+  Future<void> recargarPerfil() async {
+    try {
+      _auth = await repository.getPerfil();
+      notifyListeners();
+    } catch (e) {
+      if (kDebugMode) debugPrint('recargarPerfil -> $e');
+    }
+  }
+
+  /// Actualiza nombre, apellido, teléfono o foto_url.
+  Future<bool> actualizarPerfil(Map<String, dynamic> datos) async {
+    _loadingPerfil = true;
+    _error = null;
+    notifyListeners();
+    try {
+      _auth = await repository.actualizarPerfil(datos);
+      _loadingPerfil = false;
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _error = e.toString();
+      _loadingPerfil = false;
+      notifyListeners();
+      return false;
+    }
   }
 
   /// Verifica si el usuario puede realizar [privilegio] en [permiso].

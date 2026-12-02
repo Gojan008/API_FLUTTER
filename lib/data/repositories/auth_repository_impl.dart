@@ -14,18 +14,31 @@ class AuthRepositoryImpl implements AuthRepository {
     }) as Map<String, dynamic>;
 
     final auth = AuthModel.fromJson(json);
-
-    // Persistir token
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('jwt_token', auth.token);
-
     return auth;
   }
 
   @override
   Future<AuthEntity> me() async {
     final json = await ApiClient.get('/api/auth/me') as Map<String, dynamic>;
-    // /me no devuelve token, armamos el payload con el token almacenado
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString('jwt_token') ?? '';
+    return AuthModel.fromJson({'token': token, 'usuario': json});
+  }
+
+  @override
+  Future<AuthEntity> getPerfil() async {
+    final json = await ApiClient.get('/api/perfil') as Map<String, dynamic>;
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString('jwt_token') ?? '';
+    return AuthModel.fromJson({'token': token, 'usuario': json});
+  }
+
+  @override
+  Future<AuthEntity> actualizarPerfil(Map<String, dynamic> datos) async {
+    final json =
+        await ApiClient.put('/api/perfil', datos) as Map<String, dynamic>;
     final prefs = await SharedPreferences.getInstance();
     final token = prefs.getString('jwt_token') ?? '';
     return AuthModel.fromJson({'token': token, 'usuario': json});
@@ -40,7 +53,10 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
-  Future<Map<String, dynamic>> validarToken(String correo, String codigo) async {
+  Future<Map<String, dynamic>> validarToken(
+    String correo,
+    String codigo,
+  ) async {
     final json = await ApiClient.post('/api/auth/validar-token', {
       'correo': correo.toLowerCase().trim(),
       'codigo': codigo.trim(),
@@ -61,6 +77,7 @@ class AuthRepositoryImpl implements AuthRepository {
       'nueva_contrasena': nuevaContrasenia,
       'confirmarContrasenia': confirmarContrasenia,
     }) as Map<String, dynamic>;
-    return (json['mensaje'] ?? 'Contraseña actualizada correctamente.').toString();
+    return (json['mensaje'] ?? 'Contraseña actualizada correctamente.')
+        .toString();
   }
 }
