@@ -30,4 +30,37 @@ class AuthRepositoryImpl implements AuthRepository {
     final token = prefs.getString('jwt_token') ?? '';
     return AuthModel.fromJson({'token': token, 'usuario': json});
   }
+
+  @override
+  Future<Map<String, dynamic>> recuperarClave(String correo) async {
+    final json = await ApiClient.post('/api/auth/recuperar-clave', {
+      'correo': correo.toLowerCase().trim(),
+    }) as Map<String, dynamic>;
+    return json;
+  }
+
+  @override
+  Future<Map<String, dynamic>> validarToken(String correo, String codigo) async {
+    final json = await ApiClient.post('/api/auth/validar-token', {
+      'correo': correo.toLowerCase().trim(),
+      'codigo': codigo.trim(),
+    }) as Map<String, dynamic>;
+    return json;
+  }
+
+  @override
+  Future<String> cambiarClave({
+    required String correo,
+    required String codigo,
+    required String nuevaContrasenia,
+    required String confirmarContrasenia,
+  }) async {
+    final json = await ApiClient.post('/api/auth/cambiar-clave', {
+      'correo': correo.toLowerCase().trim(),
+      'codigo': codigo.trim(),
+      'nueva_contrasena': nuevaContrasenia,
+      'confirmarContrasenia': confirmarContrasenia,
+    }) as Map<String, dynamic>;
+    return (json['mensaje'] ?? 'Contraseña actualizada correctamente.').toString();
+  }
 }

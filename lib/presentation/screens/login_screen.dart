@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../providers/auth_provider.dart';
 import 'home_screen.dart';
+import 'recuperar_clave_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -70,14 +71,22 @@ class _LoginScreenState extends State<LoginScreen> {
                     'Plaza Minorista · Medellín',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
-                  const SizedBox(height: 40),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Iniciar sesión',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                  ),
+                  const SizedBox(height: 24),
 
-                  // Campo correo
+                  // Campo usuario (correo)
                   TextFormField(
                     controller: _correoCtrl,
                     keyboardType: TextInputType.emailAddress,
                     decoration: const InputDecoration(
                       labelText: 'Correo',
+                      hintText: 'Usuario (correo)',
                       prefixIcon: Icon(Icons.email_outlined),
                       border: OutlineInputBorder(),
                     ),
@@ -86,12 +95,13 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   const SizedBox(height: 16),
 
-                  // Campo contraseña
+                  // Campo clave
                   TextFormField(
                     controller: _passCtrl,
                     obscureText: !_verPass,
                     decoration: InputDecoration(
                       labelText: 'Contraseña',
+                      hintText: 'Clave',
                       prefixIcon: const Icon(Icons.lock_outline),
                       border: const OutlineInputBorder(),
                       suffixIcon: IconButton(
@@ -103,7 +113,6 @@ class _LoginScreenState extends State<LoginScreen> {
                         (v == null || v.isEmpty) ? 'Ingrese la contraseña' : null,
                     onFieldSubmitted: (_) => _login(),
                   ),
-                  const SizedBox(height: 8),
 
                   // Error de API
                   if (auth.error != null)
@@ -130,6 +139,17 @@ class _LoginScreenState extends State<LoginScreen> {
                             )
                           : const Text('Ingresar'),
                     ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton(
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const RecuperarClaveScreen(),
+                        ),
+                      );
+                    },
+                    child: const Text('¿Olvidaste clave?'),
                   ),
                 ],
               ),

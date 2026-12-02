@@ -14,6 +14,7 @@ import 'data/repositories/usuario_repository_impl.dart';
 
 import 'presentation/providers/theme_provider.dart';
 import 'presentation/providers/auth_provider.dart';
+import 'presentation/providers/recuperacion_provider.dart';
 import 'presentation/providers/producto_provider.dart';
 import 'presentation/providers/venta_provider.dart';
 import 'presentation/providers/cliente_provider.dart';
@@ -45,6 +46,9 @@ class FresasApp extends StatelessWidget {
         ChangeNotifierProvider.value(value: themeProvider),
         ChangeNotifierProvider(
           create: (_) => AuthProvider(AuthRepositoryImpl()),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => RecuperacionProvider(AuthRepositoryImpl()),
         ),
         ChangeNotifierProvider(
           create: (_) => ProductoProvider(ProductoRepositoryImpl()),

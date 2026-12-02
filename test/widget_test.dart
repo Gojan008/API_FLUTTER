@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
 import 'package:api_rest/core/api_client.dart';
+import 'package:api_rest/core/auth_validators.dart';
 import 'package:api_rest/domain/entities/auth_entity.dart';
 import 'package:api_rest/domain/entities/cliente_entity.dart';
 import 'package:api_rest/domain/entities/dashboard_entity.dart';
@@ -18,6 +19,7 @@ import 'package:api_rest/domain/repositories/dashboard_repository.dart';
 import 'package:api_rest/domain/repositories/producto_repository.dart';
 import 'package:api_rest/domain/repositories/venta_repository.dart';
 import 'package:api_rest/presentation/providers/auth_provider.dart';
+import 'package:api_rest/presentation/providers/recuperacion_provider.dart';
 import 'package:api_rest/presentation/providers/cliente_provider.dart';
 import 'package:api_rest/presentation/providers/dashboard_provider.dart';
 import 'package:api_rest/presentation/providers/producto_provider.dart';
@@ -59,6 +61,36 @@ class FakeAuthRepo implements AuthRepository {
     rol: 'Administrador',
     permisos: [],
   );
+
+  @override
+  Future<Map<String, dynamic>> recuperarClave(String correo) async => {
+    'mensaje': 'Si el correo está registrado, te enviamos un código de 6 dígitos',
+    'codigo_desarrollo': '123456',
+  };
+
+  @override
+  Future<Map<String, dynamic>> validarToken(String correo, String codigo) async {
+    if (codigo == '123456') {
+      return {
+        'valido': true,
+        'mensaje': 'Código válido. Define tu nueva contraseña.',
+      };
+    }
+    throw const ApiException('Código incorrecto o expirado. Solicita uno nuevo.', 400);
+  }
+
+  @override
+  Future<String> cambiarClave({
+    required String correo,
+    required String codigo,
+    required String nuevaContrasenia,
+    required String confirmarContrasenia,
+  }) async {
+    if (codigo != '123456') {
+      throw const ApiException('Código incorrecto o expirado. Solicita uno nuevo.', 400);
+    }
+    return 'Contraseña actualizada correctamente. Inicia sesión.';
+  }
 }
 
 class FakeProductoRepo implements ProductoRepository {
@@ -493,5 +525,74 @@ void main() {
 
     final okEstado = await prov.cambiarEstado(1, false);
     expect(okEstado, true);
+  });
+
+  // ── Tests de Bloque AUTH (Recuperación de contraseña) ──
+
+  test('AuthValidators.validarCodigo exige exactamente 6 dígitos numéricos', () {
+    expect(AuthValidators.validarCodigo('123456'), isNull);
+    expect(AuthValidators.validarCodigo('12345'), isNotNull);
+    expect(AuthValidators.validarCodigo('12a456'), isNotNull);
+    expect(AuthValidators.validarCodigo(''), isNotNull);
+  });
+
+  test('AuthValidators.validarContrasenia y validarConfirmacion aplican regla', () {
+    expect(AuthValidators.validarContrasenia('fresas123'), isNull);
+    expect(AuthValidators.validarContrasenia('123'), isNotNull);
+    expect(AuthValidators.validarContrasenia('sololetras'), isNotNull);
+    expect(AuthValidators.validarContrasenia('12345678'), isNotNull);
+    expect(AuthValidators.validarConfirmacion('fresas123', 'fresas123'), isNull);
+    expect(AuthValidators.validarConfirmacion('fresas123', 'otra1234'), isNotNull);
+  });
+
+  test('RecuperacionProvider completa flujo exitoso con FakeAuthRepo', () async {
+    final prov = RecuperacionProvider(FakeAuthRepo());
+
+    final okSol = await prov.solicitarCodigo('admin@gmail.com');
+    expect(okSol, isTrue);
+    expect(prov.mensaje, contains('6 dígitos'));
+    expect(prov.codigoDesarrollo, '123456');
+
+    final okVal = await prov.validarToken('admin@gmail.com', '123456');
+    expect(okVal, isTrue);
+    expect(prov.error, isNull);
+
+    final okCam = await prov.cambiarClave(
+      correo: 'admin@gmail.com',
+      codigo: '123456',
+      nuevaContrasenia: 'fresas123',
+      confirmarContrasenia: 'fresas123',
+    );
+    expect(okCam, isTrue);
+    expect(prov.mensaje, contains('Contraseña actualizada'));
+  });
+
+  test('RecuperacionProvider maneja código erróneo, expirado y claves distintas', () async {
+    final prov = RecuperacionProvider(FakeAuthRepo());
+
+    // Código erróneo
+    final err1 = await prov.validarToken('admin@gmail.com', '000000');
+    expect(err1, isFalse);
+    expect(prov.error, contains('Código incorrecto o expirado'));
+
+    // Código expirado (simulado al cambiar clave con token inválido/expirado)
+    final errExp = await prov.cambiarClave(
+      correo: 'admin@gmail.com',
+      codigo: '999999',
+      nuevaContrasenia: 'fresas123',
+      confirmarContrasenia: 'fresas123',
+    );
+    expect(errExp, isFalse);
+    expect(prov.error, contains('Código incorrecto o expirado'));
+
+    // Contraseñas distintas
+    final errDist = await prov.cambiarClave(
+      correo: 'admin@gmail.com',
+      codigo: '123456',
+      nuevaContrasenia: 'fresas123',
+      confirmarContrasenia: 'otraClave1',
+    );
+    expect(errDist, isFalse);
+    expect(prov.error, 'Las contraseñas no coinciden');
   });
 }

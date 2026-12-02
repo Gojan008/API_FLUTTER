@@ -449,3 +449,24 @@ Rediseño del frontend con el mismo estilo del prototipo de Figma. SOLO capa `pr
 - Prototipo Figma y app Flutter visualmente alineados en al menos 90% de las pantallas.
 - Sin regresiones en `flutter test` ni en el smoke test E2E (Fase 7).
 - Revisión y aprobación del cliente (Elkin García) antes de cerrar la fase.
+
+---
+
+## Bloque AUTH (Fase 10): recuperación de clave con código de 6 dígitos y Nodemailer 🔄
+
+**Fecha:** 2026-12-01  
+**Estado:** Código desarrollado y verificado con `flutter analyze` (0 issues) y `flutter test` (15/15 en verde); pendiente ejecución de SQL en Neon (si aplica), configuración SMTP en `.env` y pruebas reales en vivo.
+
+### Alcance implementado
+- **Backend:**
+  - `nodemailer` agregado a `backend/package.json`.
+  - Servicio aislado `backend/services/mailer.js` para envío real SMTP (asunto y cuerpo en español, sin emojis ni enlaces externos) y fallback automático a log del servidor si no hay variables SMTP configuradas.
+  - Endpoints pre-login en `backend/routes/auth.routes.js` (`POST /api/auth/recuperar-clave`, `POST /api/auth/validar-token`, `POST /api/auth/cambiar-clave`): código criptográfico de 6 dígitos almacenado en SHA-256 (`backend/sql/002_recuperacion_clave.sql`), expiración de 15 min, un solo uso, bloqueo tras 5 intentos fallidos y rate limit en memoria de 3 solicitudes cada 15 min.
+  - `backend/.env.example` actualizado con `DEV_SHOW_TOKEN` y las 6 variables SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`).
+- **Frontend Flutter:**
+  - `LoginScreen` actualizado con enlace `¿Olvidaste clave?` (sin auto-registro público, exclusivo del Administrador vía RBAC).
+  - Flujo de 3 pantallas: `RecuperarClaveScreen`, `ValidarTokenScreen` (6 casillas individuales con avance automático, retroceso y pegado), `CambioClaveScreen` (regla de contraseña y confirmación).
+  - `RecuperacionProvider` + `AuthValidators` + 4 nuevos tests unitarios con `FakeAuthRepo`.
+- **Limitaciones conocidas:**
+  - Rate limit y contador de fallos residen en memoria (se resetean al reiniciar Node.js).
+  - Los JWT ya emitidos siguen válidos hasta expirar (8h).
