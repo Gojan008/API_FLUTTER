@@ -10,8 +10,10 @@ abstract class VentaRepository {
     required List<PagoVentaEntity> pagos,
     double iva,
     double descuentoTotal,
+    DateTime? fechaVenta,
   });
   Future<VentaEntity> actualizar(int id, Map<String, dynamic> datos);
   Future<VentaEntity> anular(int id, String motivo);
   Future<List<LoteDisponibleEntity>> listarLotes(int idProducto);
+  Future<void> eliminar(int id);
 }

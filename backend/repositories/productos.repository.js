@@ -88,6 +88,19 @@ async function cambiarEstado(id, estado) {
   await pool.query('UPDATE productos SET estado=$1 WHERE id_producto=$2', [estado, id]);
 }
 
+async function eliminar(id) {
+  try {
+    await pool.query('DELETE FROM productos WHERE id_producto=$1', [id]);
+  } catch (err) {
+    if (err.code === '23503') {
+      const error = new Error('No se puede eliminar: el producto tiene registros asociados.');
+      error.status = 409;
+      throw error;
+    }
+    throw err;
+  }
+}
+
 // Stock desde la vista (todos los productos)
 async function stock() {
   const r = await pool.query(
@@ -102,4 +115,4 @@ async function stock() {
   return r.rows;
 }
 
-module.exports = { listar, findById, findByVariante, crear, editar, cambiarEstado, stock };
+module.exports = { listar, findById, findByVariante, crear, editar, cambiarEstado, eliminar, stock };

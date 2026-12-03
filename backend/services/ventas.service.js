@@ -20,7 +20,7 @@ async function detalle(id_venta) {
 }
 
 async function crear(body, id_usuario) {
-  const { numero_documento, tipo_venta, items, pagos, iva, descuento_total } = body;
+  const { numero_documento, tipo_venta, items, pagos, iva, descuento_total, fecha_venta } = body;
 
   if (!numero_documento || !tipo_venta || !Array.isArray(items) || items.length === 0) {
     throw Object.assign(
@@ -67,6 +67,7 @@ async function crear(body, id_usuario) {
     tipo_venta,
     items,
     pagos,
+    fecha_venta,
     iva: iva === undefined ? 0 : Number(iva),
     descuento_total: descuento_total === undefined ? 0 : Number(descuento_total),
   });
@@ -114,4 +115,10 @@ async function anular(id_venta, body) {
   return repo.findById(id_venta);
 }
 
-module.exports = { listar, detalle, crear, actualizar, anular };
+async function eliminar(id_venta) {
+  const v = await repo.findById(id_venta);
+  if (!v) throw Object.assign(new Error('Venta no encontrada.'), { status: 404 });
+  await repo.eliminar(id_venta);
+}
+
+module.exports = { listar, detalle, crear, actualizar, anular, eliminar };

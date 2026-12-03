@@ -51,6 +51,39 @@ class _UsuariosScreenState extends State<UsuariosScreen>
     );
   }
 
+  void _verUsuario(UsuarioEntity u) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(u.nombreCompleto),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 400),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Correo: ${u.correo}'),
+              const SizedBox(height: 8),
+              Text('Rol: ${u.rol}'),
+              if (u.telefono != null) ...[
+                const SizedBox(height: 8),
+                Text('Teléfono: ${u.telefono}'),
+              ],
+              const SizedBox(height: 8),
+              Text('Estado: ${u.estado ? 'Activo' : 'Inactivo'}'),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cerrar'),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _dialogoUsuario({UsuarioEntity? usuario}) {
     final formKey = GlobalKey<FormState>();
     final isEdit = usuario != null;
@@ -77,9 +110,9 @@ class _UsuariosScreenState extends State<UsuariosScreen>
             DropdownMenuItem(value: 3, child: Text('Vendedor')),
           ];
     final desiredRoleId = usuario?.idRol ?? roleItems.first.value;
-    int? idRol = roleItems.where((item) => item.value == desiredRoleId).length == 1
-        ? desiredRoleId
-        : null;
+    final matchingRoles =
+        roleItems.where((item) => item.value == desiredRoleId).toList();
+    int? idRol = matchingRoles.length == 1 ? matchingRoles.first.value : null;
 
     showDialog(
       context: context,
@@ -224,31 +257,8 @@ class _UsuariosScreenState extends State<UsuariosScreen>
       _snack('No se puede inactivar al usuario administrador principal.', error: true);
       return;
     }
-
     final prov = context.read<UsuarioRolProvider>();
     final nuevo = !u.estado;
-    final accion = nuevo ? 'activar' : 'inactivar';
-    final confirma = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('${nuevo ? 'Activar' : 'Inactivar'} usuario'),
-        content: Text('¿Desea $accion al usuario "${u.nombreCompleto}"?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(nuevo ? 'Activar' : 'Inactivar'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirma != true) return;
-    if (!mounted) return;
-
     final ok = await prov.cambiarEstadoUsuario(u.idUsuario, nuevo);
     if (!mounted) return;
     if (ok) {
@@ -256,6 +266,39 @@ class _UsuariosScreenState extends State<UsuariosScreen>
     } else {
       _snack(prov.error ?? 'Error al cambiar estado.', error: true);
     }
+  }
+
+  Future<void> _eliminarUsuario(UsuarioEntity u) async {
+    if (u.idUsuario == 1) {
+      _snack('No se puede eliminar al usuario administrador principal.', error: true);
+      return;
+    }
+    final confirma = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Eliminar usuario'),
+        content: Text('¿Eliminar al usuario "${u.nombreCompleto}"?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Eliminar'),
+          ),
+        ],
+      ),
+    );
+    if (confirma != true || !mounted) return;
+    final prov = context.read<UsuarioRolProvider>();
+    final ok = await prov.eliminarUsuario(u.idUsuario);
+    if (!mounted) return;
+    _snack(
+      ok ? 'Usuario eliminado.' : prov.error ?? 'Error al eliminar.',
+      error: !ok,
+    );
   }
 
   @override
@@ -356,25 +399,107 @@ class _UsuariosScreenState extends State<UsuariosScreen>
                                   subtitle: Text(
                                     '${u.correo} · Rol: ${u.rol}${u.telefono != null ? ' · Tel: ${u.telefono}' : ''}',
                                   ),
-                                  trailing: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      if (puedeEditarUsuario)
-                                        IconButton(
-                                          icon: const Icon(Icons.edit_outlined),
-                                          tooltip: 'Editar usuario',
-                                          onPressed: () => _dialogoUsuario(usuario: u),
+                                  trailing: SizedBox(
+                                    width: 174,
+                                    height: 56,
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              u.estado ? 'Activo' : 'Inactivo',
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                color: u.estado
+                                                    ? Colors.green.shade700
+                                                    : Colors.red.shade700,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 4),
+                                            if (puedeCambiarEstadoUsuario)
+                                              SizedBox(
+                                                width: 48,
+                                                height: 24,
+                                                child: FittedBox(
+                                                  fit: BoxFit.contain,
+                                                  child: Switch(
+                                                    value: u.estado,
+                                                    activeThumbColor: Colors.green,
+                                                    activeTrackColor:
+                                                        Colors.green.shade100,
+                                                    inactiveThumbColor: Colors.red,
+                                                    inactiveTrackColor:
+                                                        Colors.red.shade100,
+                                                    onChanged: (_) =>
+                                                        _toggleEstadoUsuario(u),
+                                                  ),
+                                                ),
+                                              ),
+                                          ],
                                         ),
-                                      if (puedeCambiarEstadoUsuario)
-                                        IconButton(
-                                          icon: Icon(
-                                            u.estado ? Icons.block : Icons.check_circle_outline,
-                                            color: u.estado ? Colors.orange : Colors.green,
-                                          ),
-                                          tooltip: u.estado ? 'Inactivar' : 'Activar',
-                                          onPressed: () => _toggleEstadoUsuario(u),
+                                        Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            IconButton(
+                                              constraints: const BoxConstraints(
+                                                minWidth: 32,
+                                                minHeight: 32,
+                                              ),
+                                              padding: EdgeInsets.zero,
+                                              visualDensity:
+                                                  VisualDensity.compact,
+                                              icon: const Icon(
+                                                Icons.visibility,
+                                                color: Colors.blue,
+                                                size: 20,
+                                              ),
+                                              tooltip: 'Ver',
+                                              onPressed: () => _verUsuario(u),
+                                            ),
+                                            if (puedeEditarUsuario)
+                                              IconButton(
+                                                constraints:
+                                                    const BoxConstraints(
+                                                  minWidth: 32,
+                                                  minHeight: 32,
+                                                ),
+                                                padding: EdgeInsets.zero,
+                                                visualDensity:
+                                                    VisualDensity.compact,
+                                                icon: const Icon(
+                                                  Icons.edit_outlined,
+                                                  color: Colors.orange,
+                                                  size: 20,
+                                                ),
+                                                tooltip: 'Editar usuario',
+                                                onPressed: () =>
+                                                    _dialogoUsuario(usuario: u),
+                                              ),
+                                            if (puedeEditarUsuario)
+                                              IconButton(
+                                                constraints:
+                                                    const BoxConstraints(
+                                                  minWidth: 32,
+                                                  minHeight: 32,
+                                                ),
+                                                padding: EdgeInsets.zero,
+                                                visualDensity:
+                                                    VisualDensity.compact,
+                                                icon: const Icon(
+                                                  Icons.delete,
+                                                  color: Colors.red,
+                                                  size: 20,
+                                                ),
+                                                tooltip: 'Eliminar',
+                                                onPressed: () =>
+                                                    _eliminarUsuario(u),
+                                              ),
+                                          ],
                                         ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
                                 ),
                               );

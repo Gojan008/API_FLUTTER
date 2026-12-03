@@ -81,4 +81,18 @@ class ProductoProvider extends ChangeNotifier {
       return true;
     } catch (e) { error = e.toString(); notifyListeners(); return false; }
   }
+
+  Future<bool> eliminar(int id) async {
+    error = null;
+    try {
+      await repository.eliminar(id);
+      productos.removeWhere((p) => p.idProducto == id);
+      notifyListeners();
+      return true;
+    } catch (e) {
+      error = e.toString();
+      notifyListeners();
+      return false;
+    }
+  }
 }

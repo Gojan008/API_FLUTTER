@@ -49,4 +49,9 @@ class ProductoRepositoryImpl implements ProductoRepository {
         as Map<String, dynamic>;
     return ProductoModel.fromJson(json);
   }
+
+  @override
+  Future<void> eliminar(int id) async {
+    await ApiClient.delete('/api/productos/$id');
+  }
 }

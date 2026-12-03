@@ -48,4 +48,18 @@ class ClienteProvider extends ChangeNotifier {
       notifyListeners(); return true;
     } catch (e) { error = e.toString(); notifyListeners(); return false; }
   }
+
+  Future<bool> eliminar(String doc) async {
+    error = null;
+    try {
+      await repository.eliminar(doc);
+      clientes.removeWhere((c) => c.numeroDocumento == doc);
+      notifyListeners();
+      return true;
+    } catch (e) {
+      error = e.toString();
+      notifyListeners();
+      return false;
+    }
+  }
 }

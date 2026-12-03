@@ -85,6 +85,7 @@ class VentaProvider extends ChangeNotifier {
     required List<PagoVentaEntity> pagos,
     double iva = 0,
     double descuentoTotal = 0,
+    DateTime? fechaVenta,
   }) async {
     loading = true;
     error = null;
@@ -97,6 +98,7 @@ class VentaProvider extends ChangeNotifier {
         pagos: pagos,
         iva: iva,
         descuentoTotal: descuentoTotal,
+        fechaVenta: fechaVenta,
       );
       ventaActual = v;
       ventas.insert(0, v);
@@ -132,6 +134,20 @@ class VentaProvider extends ChangeNotifier {
       final v = await repository.anular(id, motivo);
       final i = ventas.indexWhere((x) => x.idVenta == id);
       if (i != -1) ventas[i] = v;
+      notifyListeners();
+      return true;
+    } catch (e) {
+      error = e.toString();
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> eliminar(int id) async {
+    error = null;
+    try {
+      await repository.eliminar(id);
+      ventas.removeWhere((v) => v.idVenta == id);
       notifyListeners();
       return true;
     } catch (e) {

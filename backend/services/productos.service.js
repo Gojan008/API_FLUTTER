@@ -61,8 +61,14 @@ async function cambiarEstado(id, estado) {
   return repo.findById(id);
 }
 
+async function eliminar(id) {
+  const p = await repo.findById(id);
+  if (!p) { const e = new Error('Producto no encontrado.'); e.status = 404; throw e; }
+  await repo.eliminar(id);
+}
+
 async function stock() {
   return repo.stock();
 }
 
-module.exports = { listar, detalle, crear, editar, cambiarEstado, stock };
+module.exports = { listar, detalle, crear, editar, cambiarEstado, eliminar, stock };

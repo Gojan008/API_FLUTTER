@@ -7,4 +7,5 @@ abstract class ProductoRepository {
   Future<ProductoEntity> crear(Map<String, dynamic> datos);
   Future<ProductoEntity> editar(int id, Map<String, dynamic> datos);
   Future<ProductoEntity> cambiarEstado(int id, bool estado);
+  Future<void> eliminar(int id);
 }

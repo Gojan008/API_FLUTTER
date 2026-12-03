@@ -100,6 +100,16 @@ class ApiClient {
     _handleStatus(res);
     return json.decode(res.body);
   }
+
+  static Future<void> delete(String path) async {
+    final headers = await _headers();
+    final res = await http.delete(
+      Uri.parse('$baseUrl$path'),
+      headers: headers,
+    );
+    if (kDebugMode) debugPrint('DELETE $path -> ${res.statusCode}');
+    _handleStatus(res);
+  }
 }
 
 /// Excepción tipada de la API con código HTTP y mensaje en español.

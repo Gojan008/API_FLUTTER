@@ -185,6 +185,9 @@ class FakeProductoRepo implements ProductoRepository {
   @override
   Future<ProductoEntity> cambiarEstado(int id, bool estado) async =>
       _productos.first;
+
+  @override
+  Future<void> eliminar(int id) async {}
 }
 
 class FakeClienteRepo implements ClienteRepository {
@@ -215,6 +218,9 @@ class FakeClienteRepo implements ClienteRepository {
   @override
   Future<ClienteEntity> cambiarEstado(String doc, bool estado) async =>
       (await listar()).first;
+
+  @override
+  Future<void> eliminar(String doc) async {}
 }
 
 class FakeDashboardRepo implements DashboardRepository {
@@ -259,6 +265,7 @@ class FakeVentaRepo implements VentaRepository {
     required List<PagoVentaEntity> pagos,
     double iva = 0,
     double descuentoTotal = 0,
+    DateTime? fechaVenta,
   }) async {
     llamadasCrear++;
     if (simularStockInsuficiente) {
@@ -274,6 +281,9 @@ class FakeVentaRepo implements VentaRepository {
 
   @override
   Future<VentaEntity> anular(int id, String motivo) async => _ventaFake(15000);
+
+  @override
+  Future<void> eliminar(int id) async {}
 
   @override
   Future<List<LoteDisponibleEntity>> listarLotes(int idProducto) async => [

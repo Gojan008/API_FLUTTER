@@ -70,4 +70,10 @@ async function cambiarEstado(numero_documento, estado) {
   return repo.findByDocumento(numero_documento);
 }
 
-module.exports = { listar, detalle, crear, editar, cambiarEstado };
+async function eliminar(numero_documento) {
+  const c = await repo.findByDocumento(numero_documento);
+  if (!c) { const e = new Error('Cliente no encontrado.'); e.status = 404; throw e; }
+  await repo.eliminar(numero_documento);
+}
+
+module.exports = { listar, detalle, crear, editar, cambiarEstado, eliminar };

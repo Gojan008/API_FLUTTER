@@ -47,4 +47,12 @@ router.patch('/:id/estado',
   }
 );
 
+router.delete('/:id',
+  autenticar, autorizar(A, 'Editar'),
+  async (req, res) => {
+    try { await svc.eliminar(req.params.id); res.status(204).send(); }
+    catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+  }
+);
+
 module.exports = router;

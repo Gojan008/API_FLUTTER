@@ -7,6 +7,7 @@ abstract class UsuarioRepository {
   Future<UsuarioEntity> crear(Map<String, dynamic> datos);
   Future<UsuarioEntity> editar(int id, Map<String, dynamic> datos);
   Future<UsuarioEntity> cambiarEstado(int id, bool estado);
+  Future<void> eliminar(int id);
 
   Future<List<RolEntity>> listarRoles();
   Future<RolEntity> detalleRol(int id);

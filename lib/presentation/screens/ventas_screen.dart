@@ -1,3 +1,4 @@
+// ignore_for_file: use_build_context_synchronously
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -27,7 +28,7 @@ class _VentasScreenState extends State<VentasScreen>
   @override
   void initState() {
     super.initState();
-    _tab = TabController(length: 2, vsync: this);
+    _tab = TabController(length: 2, vsync: this, initialIndex: 0);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<ProductoProvider>()
         ..cargarProductos()
@@ -46,26 +47,38 @@ class _VentasScreenState extends State<VentasScreen>
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
-    return Column(
-      children: [
-        TabBar(
-          controller: _tab,
-          tabs: const [
-            Tab(icon: Icon(Icons.add_shopping_cart), text: 'Registrar'),
-            Tab(icon: Icon(Icons.list_alt), text: 'Historial'),
-          ],
-        ),
-        Expanded(
-          child: TabBarView(
+    return Scaffold(
+      floatingActionButton: FloatingActionButton(
+        onPressed: () {
+          _tab.animateTo(1);
+        },
+        tooltip: 'Registrar nueva venta',
+        child: const Icon(Icons.add),
+      ),
+      body: Column(
+        children: [
+          TabBar(
             controller: _tab,
-            physics: const NeverScrollableScrollPhysics(),
-            children: [
-              const _RegistrarVentaTab(),
-              _HistorialTab(canAnular: auth.puede('Ventas', 'Anular')),
+            tabs: const [
+              Tab(icon: Icon(Icons.list_alt), text: 'Historial'),
+              Tab(icon: Icon(Icons.add_shopping_cart), text: 'Registrar'),
             ],
           ),
-        ),
-      ],
+          Expanded(
+            child: TabBarView(
+              controller: _tab,
+              physics: const NeverScrollableScrollPhysics(),
+              children: [
+                _HistorialTab(
+                  canAnular: auth.puede('Ventas', 'Anular'),
+                  canEdit: auth.puede('Ventas', 'Editar'),
+                ),
+                const _RegistrarVentaTab(),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -87,9 +100,12 @@ class _RegistrarVentaTabState extends State<_RegistrarVentaTab> {
   final _descCtrl = TextEditingController(text: '0');
   String _tipoVenta = 'Detal';
   String _metodoPago = 'Efectivo';
+  DateTime _fechaVenta = DateTime.now();
 
   // Carrito: id_producto -> cantidad (doble para fracciones)
   final Map<int, double> _carrito = {};
+  final Map<int, int?> _lotesCarrito = {};
+  final Map<int, List<LoteDisponibleEntity>> _lotesPorProducto = {};
 
   @override
   void dispose() {
@@ -134,6 +150,16 @@ class _RegistrarVentaTabState extends State<_RegistrarVentaTab> {
       return;
     }
     setState(() => _carrito[idProducto] = nueva);
+    if (!_lotesPorProducto.containsKey(idProducto)) {
+      context.read<VentaProvider>().repository.listarLotes(idProducto).then((lotes) {
+        if (!mounted) return;
+        setState(() {
+          _lotesPorProducto[idProducto] = lotes;
+          _lotesCarrito[idProducto] =
+              lotes.isNotEmpty ? lotes.first.idLote : null;
+        });
+      });
+    }
   }
 
   void _quitarItem(int idProducto) {
@@ -170,7 +196,13 @@ class _RegistrarVentaTabState extends State<_RegistrarVentaTab> {
     }
 
     final items = _carrito.entries
-        .map((e) => ItemVentaEntity(idProducto: e.key, cantidad: e.value))
+        .map(
+          (e) => ItemVentaEntity(
+            idProducto: e.key,
+            cantidad: e.value,
+            idLote: _lotesCarrito[e.key],
+          ),
+        )
         .toList();
     final pagos = [PagoVentaEntity(metodo: _metodoPago, montoRecibido: monto)];
 
@@ -179,6 +211,9 @@ class _RegistrarVentaTabState extends State<_RegistrarVentaTab> {
       tipoVenta: _tipoVenta,
       items: items,
       pagos: pagos,
+      iva: _ivaVal,
+      descuentoTotal: _descVal,
+      fechaVenta: _fechaVenta,
     );
     if (!mounted) return;
     if (ok) {
@@ -225,38 +260,85 @@ class _RegistrarVentaTabState extends State<_RegistrarVentaTab> {
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
           child: SizedBox(
             width: double.infinity,
-            child: Row(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Expanded(
-                  child: TextField(
-                    controller: _docCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Documento cliente',
-                      prefixIcon: Icon(Icons.person_search),
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                SizedBox(
-                  width: 132,
-                  child: DropdownButtonFormField<String>(
-                    initialValue: _tipoVenta,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Tipo',
-                      border: OutlineInputBorder(),
-                    ),
-                    items: const [
-                      DropdownMenuItem(value: 'Detal', child: Text('Detal')),
-                      DropdownMenuItem(
-                        value: 'Mayorista',
-                        child: Text('Mayorista'),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _docCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Documento cliente',
+                          prefixIcon: Icon(Icons.person_search),
+                          border: OutlineInputBorder(),
+                        ),
                       ),
-                    ],
-                    onChanged: (value) {
-                      if (value != null) setState(() => _tipoVenta = value);
+                    ),
+                    const SizedBox(width: 10),
+                    SizedBox(
+                      width: 132,
+                      child: DropdownButtonFormField<String>(
+                        initialValue: _tipoVenta,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Tipo',
+                          border: OutlineInputBorder(),
+                        ),
+                        items: const [
+                          DropdownMenuItem(
+                            value: 'Detal',
+                            child: Text('Detal'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'Mayorista',
+                            child: Text('Mayorista'),
+                          ),
+                        ],
+                        onChanged: (value) {
+                          if (value != null) {
+                            setState(() => _tipoVenta = value);
+                          }
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      final stateContext = context;
+                      final fecha = await showDatePicker(
+                        context: stateContext,
+                        initialDate: _fechaVenta,
+                        firstDate: DateTime(2020),
+                        lastDate: DateTime.now().add(
+                          const Duration(days: 365),
+                        ),
+                      );
+                      if (fecha == null || !mounted) return;
+                      if (!stateContext.mounted) return;
+                      final hora = await showTimePicker(
+                        context: stateContext,
+                        initialTime: TimeOfDay.fromDateTime(_fechaVenta),
+                      );
+                      if (hora == null || !mounted) return;
+                      setState(() {
+                        _fechaVenta = DateTime(
+                          fecha.year,
+                          fecha.month,
+                          fecha.day,
+                          hora.hour,
+                          hora.minute,
+                        );
+                      });
                     },
+                    icon: const Icon(Icons.calendar_today_outlined),
+                    label: Text(
+                      'Fecha: ${_fechaVenta.toLocal().toString().substring(0, 16)}',
+                    ),
                   ),
                 ),
               ],
@@ -311,6 +393,12 @@ class _RegistrarVentaTabState extends State<_RegistrarVentaTab> {
                       ? p.precioVentaMayorista
                       : p.precioVentaDetal)
                 : 0.0;
+            final lotes = _lotesPorProducto[entry.key] ?? const <LoteDisponibleEntity>[];
+            final loteActual = _lotesCarrito[entry.key];
+            final loteNombre = lotes
+                .where((l) => l.idLote == loteActual)
+                .map((l) => l.numeroLote)
+                .firstOrNull;
             return ListTile(
               dense: true,
               title: Text(
@@ -319,7 +407,8 @@ class _RegistrarVentaTabState extends State<_RegistrarVentaTab> {
                     : 'Producto ${entry.key}',
               ),
               subtitle: Text(
-                '\$${precio.toStringAsFixed(0)} / ${p?.unidadMedida ?? ""}',
+                '\$${precio.toStringAsFixed(0)} / ${p?.unidadMedida ?? ""}'
+                '${loteNombre != null ? ' · Lote $loteNombre' : ''}',
               ),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -411,7 +500,6 @@ class _RegistrarVentaTabState extends State<_RegistrarVentaTab> {
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(
                     labelText: 'IVA (\$)',
-                    isDense: true,
                     border: OutlineInputBorder(),
                     prefixText: '\$ ',
                   ),
@@ -425,7 +513,6 @@ class _RegistrarVentaTabState extends State<_RegistrarVentaTab> {
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(
                     labelText: 'Descuento (\$)',
-                    isDense: true,
                     border: OutlineInputBorder(),
                     prefixText: '\$ ',
                   ),
@@ -463,14 +550,12 @@ class _RegistrarVentaTabState extends State<_RegistrarVentaTab> {
                     labelText: 'Monto recibido',
                     prefixIcon: Icon(Icons.attach_money),
                     border: OutlineInputBorder(),
-                    isDense: true,
                   ),
                 ),
               ),
               const SizedBox(width: 10),
               DropdownButton<String>(
                 value: _metodoPago,
-                isDense: true,
                 items: const [
                   DropdownMenuItem(value: 'Efectivo', child: Text('Efectivo')),
                   DropdownMenuItem(
@@ -539,7 +624,11 @@ class _RegistrarVentaTabState extends State<_RegistrarVentaTab> {
 // ─────────────────────────────────────────────────────────────
 class _HistorialTab extends StatefulWidget {
   final bool canAnular;
-  const _HistorialTab({required this.canAnular});
+  final bool canEdit;
+  const _HistorialTab({
+    required this.canAnular,
+    required this.canEdit,
+  });
 
   @override
   State<_HistorialTab> createState() => _HistorialTabState();
@@ -569,7 +658,6 @@ class _HistorialTabState extends State<_HistorialTab> {
               hintText: 'Buscar por documento o cliente…',
               prefixIcon: const Icon(Icons.search),
               border: const OutlineInputBorder(),
-              isDense: true,
               suffixIcon: _searchCtrl.text.isNotEmpty
                   ? IconButton(
                       icon: const Icon(Icons.clear),
@@ -593,6 +681,7 @@ class _HistorialTabState extends State<_HistorialTab> {
                   itemBuilder: (_, i) => _VentaTile(
                     venta: prov.ventas[i],
                     canAnular: widget.canAnular,
+                    canEdit: widget.canEdit,
                     cs: cs,
                   ),
                 ),
@@ -605,10 +694,12 @@ class _HistorialTabState extends State<_HistorialTab> {
 class _VentaTile extends StatelessWidget {
   final VentaEntity venta;
   final bool canAnular;
+  final bool canEdit;
   final ColorScheme cs;
   const _VentaTile({
     required this.venta,
     required this.canAnular,
+    required this.canEdit,
     required this.cs,
   });
 
@@ -617,46 +708,118 @@ class _VentaTile extends StatelessWidget {
     final anulada = !venta.estado;
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      child: ListTile(
-        leading: CircleAvatar(
-          backgroundColor: anulada ? cs.errorContainer : cs.primaryContainer,
-          child: Text(
-            '#${venta.idVenta}',
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.bold,
-              color: anulada ? cs.onErrorContainer : cs.onPrimaryContainer,
-            ),
-          ),
-        ),
-        title: Text(
-          venta.nombreCliente,
-          style: TextStyle(
-            decoration: anulada ? TextDecoration.lineThrough : null,
-            color: anulada ? Colors.grey : null,
-          ),
-        ),
-        subtitle: Text(
-          '${venta.tipoVenta} · ${venta.fechaVenta.toLocal().toString().substring(0, 16)}',
-        ),
-        trailing: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.end,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Text(
-              '\$${venta.totalPagar.toStringAsFixed(0)}',
-              style: const TextStyle(fontWeight: FontWeight.bold),
+            CircleAvatar(
+              backgroundColor:
+                  anulada ? cs.errorContainer : cs.primaryContainer,
+              child: Text(
+                '#${venta.idVenta}',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                  color:
+                      anulada ? cs.onErrorContainer : cs.onPrimaryContainer,
+                ),
+              ),
             ),
-            Text(
-              anulada ? 'Anulada' : 'Registrada',
-              style: TextStyle(
-                fontSize: 11,
-                color: anulada ? cs.error : Colors.green,
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    venta.nombreCliente,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      decoration:
+                          anulada ? TextDecoration.lineThrough : null,
+                      color: anulada ? Colors.grey : null,
+                    ),
+                  ),
+                  Text(
+                    '${venta.tipoVenta} · ${venta.fechaVenta.toLocal().toString().substring(0, 16)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  Text(
+                    '\$${venta.totalPagar.toStringAsFixed(0)}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
+                    ),
+                  ),
+                  Text(
+                    anulada ? 'Anulada' : 'Activa',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: anulada ? cs.error : Colors.green,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(
+              width: 108,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    constraints: const BoxConstraints(
+                      minWidth: 36,
+                      minHeight: 36,
+                    ),
+                    padding: EdgeInsets.zero,
+                    icon: const Icon(
+                      Icons.visibility,
+                      color: Colors.blue,
+                      size: 20,
+                    ),
+                    tooltip: 'Ver detalle',
+                    onPressed: () => _verDetalle(context),
+                  ),
+                  if (venta.estado && (canAnular || canEdit))
+                    IconButton(
+                      constraints: const BoxConstraints(
+                        minWidth: 36,
+                        minHeight: 36,
+                      ),
+                      padding: EdgeInsets.zero,
+                      icon: const Icon(
+                        Icons.edit_outlined,
+                        color: Colors.orange,
+                        size: 20,
+                      ),
+                      tooltip: 'Editar / Anular',
+                      onPressed: () => _verDetalle(context),
+                    ),
+                  if (!venta.estado)
+                    IconButton(
+                      constraints: const BoxConstraints(
+                        minWidth: 36,
+                        minHeight: 36,
+                      ),
+                      padding: EdgeInsets.zero,
+                      icon: const Icon(
+                        Icons.delete,
+                        color: Colors.red,
+                        size: 20,
+                      ),
+                      tooltip: 'Eliminar',
+                      onPressed: () => _confirmarEliminar(context),
+                    ),
+                ],
               ),
             ),
           ],
         ),
-        onTap: () => _verDetalle(context),
       ),
     );
   }
@@ -669,6 +832,39 @@ class _VentaTile extends StatelessWidget {
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (_) => _DetalleVentaSheet(venta: venta, canAnular: canAnular),
+    );
+  }
+
+  Future<void> _confirmarEliminar(BuildContext context) async {
+    final confirma = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Eliminar venta'),
+        content: Text('¿Eliminar definitivamente la venta #${venta.idVenta}?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Eliminar'),
+          ),
+        ],
+      ),
+    );
+    if (confirma != true || !context.mounted) return;
+    final prov = context.read<VentaProvider>();
+    final ok = await prov.eliminar(venta.idVenta);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok ? 'Venta eliminada.' : prov.error ?? 'Error al eliminar.',
+        ),
+        backgroundColor: ok ? null : Theme.of(context).colorScheme.error,
+      ),
     );
   }
 }

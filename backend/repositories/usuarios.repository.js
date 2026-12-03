@@ -98,4 +98,20 @@ async function cambiarEstado(id_usuario, estado) {
   );
 }
 
-module.exports = { listar, findById, findByCorreo, crear, editar, cambiarEstado };
+async function eliminar(id_usuario) {
+  try {
+    await pool.query(
+      'DELETE FROM usuarios WHERE id_usuario=$1',
+      [id_usuario],
+    );
+  } catch (err) {
+    if (err.code === '23503') {
+      const error = new Error('No se puede eliminar: el usuario tiene registros asociados.');
+      error.status = 409;
+      throw error;
+    }
+    throw err;
+  }
+}
+
+module.exports = { listar, findById, findByCorreo, crear, editar, cambiarEstado, eliminar };

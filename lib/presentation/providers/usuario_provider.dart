@@ -70,6 +70,20 @@ class UsuarioRolProvider extends ChangeNotifier {
     } catch (e) { error = e.toString(); notifyListeners(); return false; }
   }
 
+  Future<bool> eliminarUsuario(int id) async {
+    error = null;
+    try {
+      await repository.eliminar(id);
+      usuarios.removeWhere((u) => u.idUsuario == id);
+      notifyListeners();
+      return true;
+    } catch (e) {
+      error = e.toString();
+      notifyListeners();
+      return false;
+    }
+  }
+
   Future<bool> asignarPermisos(int idRol, List<Map<String, int>> pares) async {
     error = null;
     try {

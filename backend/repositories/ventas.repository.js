@@ -64,7 +64,7 @@ async function findById(id_venta) {
  * pagos: [{metodo, monto_recibido, referencia}]
  * iva, descuento_total opcionales (valores en pesos)
  */
-async function crear({ numero_documento, id_usuario, tipo_venta, items, pagos, iva = 0, descuento_total = 0 }) {
+async function crear({ numero_documento, id_usuario, tipo_venta, items, pagos, iva = 0, descuento_total = 0, fecha_venta }) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -216,11 +216,21 @@ async function crear({ numero_documento, id_usuario, tipo_venta, items, pagos, i
     }
 
     // Insertar venta
-    const ventaR = await client.query(
-      `INSERT INTO ventas (numero_documento, id_usuario, tipo_venta, iva, descuento_total, total_pagar)
-       VALUES ($1,$2,$3,$4,$5,$6) RETURNING id_venta`,
-      [numero_documento, id_usuario, tipo_venta, ivaVal, descVal, total_pagar]
-    );
+    const fechaVal = fecha_venta ? new Date(fecha_venta) : null;
+    if (fechaVal && Number.isNaN(fechaVal.getTime())) {
+      throw Object.assign(new Error('fecha_venta no válida.'), { status: 400 });
+    }
+    const ventaR = fechaVal
+      ? await client.query(
+          `INSERT INTO ventas (numero_documento, id_usuario, tipo_venta, fecha_venta, iva, descuento_total, total_pagar)
+           VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id_venta`,
+          [numero_documento, id_usuario, tipo_venta, fechaVal, ivaVal, descVal, total_pagar],
+        )
+      : await client.query(
+          `INSERT INTO ventas (numero_documento, id_usuario, tipo_venta, iva, descuento_total, total_pagar)
+           VALUES ($1,$2,$3,$4,$5,$6) RETURNING id_venta`,
+          [numero_documento, id_usuario, tipo_venta, ivaVal, descVal, total_pagar],
+        );
     const id_venta = ventaR.rows[0].id_venta;
 
     // Insertar detalle_venta
@@ -380,4 +390,34 @@ async function anular(id_venta, motivo_anulacion) {
   }
 }
 
-module.exports = { listar, findById, crear, actualizar, anular };
+async function eliminar(id_venta) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const ventaR = await client.query(
+      'SELECT estado FROM ventas WHERE id_venta=$1',
+      [id_venta],
+    );
+    if (!ventaR.rows[0]) {
+      throw Object.assign(new Error('Venta no encontrada.'), { status: 404 });
+    }
+    if (ventaR.rows[0].estado) {
+      throw Object.assign(
+        new Error('Solo se pueden eliminar ventas anuladas. Anule la venta antes de eliminarla.'),
+        { status: 409 },
+      );
+    }
+
+    await client.query('DELETE FROM pagos_venta WHERE id_venta=$1', [id_venta]);
+    await client.query('DELETE FROM detalle_venta WHERE id_venta=$1', [id_venta]);
+    await client.query('DELETE FROM ventas WHERE id_venta=$1', [id_venta]);
+    await client.query('COMMIT');
+  } catch (e) {
+    await client.query('ROLLBACK');
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
+module.exports = { listar, findById, crear, actualizar, anular, eliminar };

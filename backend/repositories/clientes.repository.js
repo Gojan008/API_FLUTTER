@@ -97,4 +97,20 @@ async function cambiarEstado(numero_documento, estado) {
   );
 }
 
-module.exports = { listar, findByDocumento, checkDuplicado, crear, editar, cambiarEstado };
+async function eliminar(numero_documento) {
+  try {
+    await pool.query(
+      'DELETE FROM clientes WHERE numero_documento=$1',
+      [numero_documento],
+    );
+  } catch (err) {
+    if (err.code === '23503') {
+      const error = new Error('No se puede eliminar: el cliente tiene registros asociados.');
+      error.status = 409;
+      throw error;
+    }
+    throw err;
+  }
+}
+
+module.exports = { listar, findByDocumento, checkDuplicado, crear, editar, cambiarEstado, eliminar };

@@ -51,6 +51,48 @@ class _ProductosScreenState extends State<ProductosScreen>
       );
   }
 
+  Future<void> _toggleEstado(ProductoEntity p) async {
+    final prov = context.read<ProductoProvider>();
+    final nuevo = !p.estado;
+    final ok = await prov.cambiarEstado(p.idProducto, nuevo);
+    if (!mounted) return;
+    _snack(
+      ok
+          ? 'Producto ${nuevo ? 'activado' : 'inactivado'}.'
+          : prov.error ?? 'Error al cambiar estado.',
+      error: !ok,
+    );
+  }
+
+  Future<void> _eliminar(ProductoEntity p) async {
+    final confirma = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Eliminar producto'),
+        content: Text('¿Eliminar el producto "${p.descripcion}"?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Eliminar'),
+          ),
+        ],
+      ),
+    );
+    if (confirma != true || !mounted) return;
+    final prov = context.read<ProductoProvider>();
+    final ok = await prov.eliminar(p.idProducto);
+    if (!mounted) return;
+    _snack(
+      ok ? 'Producto eliminado.' : prov.error ?? 'Error al eliminar.',
+      error: !ok,
+    );
+  }
+
   void _verDetalle(ProductoEntity p) {
     showDialog(
       context: context,
@@ -373,42 +415,6 @@ class _ProductosScreenState extends State<ProductosScreen>
     );
   }
 
-  Future<void> _toggleEstado(ProductoEntity p) async {
-    final prov = context.read<ProductoProvider>();
-    final nuevo = !p.estado;
-    final accion = nuevo ? 'activar' : 'inactivar';
-    final ok2 = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('${nuevo ? 'Activar' : 'Inactivar'} producto'),
-        content: Text('¿Desea $accion el producto "${p.descripcion}"?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: FilledButton.styleFrom(
-              backgroundColor: ForesasColors.verdeOscuro,
-            ),
-            child: Text(nuevo ? 'Activar' : 'Inactivar'),
-          ),
-        ],
-      ),
-    );
-    if (ok2 != true) return;
-    if (!mounted) return;
-    final ok = await prov.cambiarEstado(p.idProducto, nuevo);
-    if (!mounted) return;
-    _snack(
-      ok
-          ? 'Producto ${nuevo ? 'activado' : 'inactivado'}.'
-          : prov.error ?? 'Error al cambiar estado.',
-      error: !ok,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final prov = context.watch<ProductoProvider>();
@@ -552,23 +558,82 @@ class _ProductosScreenState extends State<ProductosScreen>
                                           ),
                                         ),
                                         isThreeLine: true,
-                                        trailing: (puedeEditar ||
-                                                puedeCambiarEstado)
-                                            ? Row(
+                                        trailing: SizedBox(
+                                          width: 174,
+                                          height: 56,
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Row(
                                                 mainAxisSize: MainAxisSize.min,
                                                 children: [
+                                                  Text(
+                                                    p.estado ? 'Activo' : 'Inactivo',
+                                                    style: TextStyle(
+                                                      fontSize: 11,
+                                                      color: p.estado
+                                                          ? Colors.green.shade700
+                                                          : Colors.red.shade700,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 4),
+                                                  if (puedeCambiarEstado)
+                                                    SizedBox(
+                                                      width: 48,
+                                                      height: 24,
+                                                      child: FittedBox(
+                                                        fit: BoxFit.contain,
+                                                        child: Switch(
+                                                          value: p.estado,
+                                                          activeThumbColor:
+                                                              Colors.green,
+                                                          activeTrackColor:
+                                                              Colors.green.shade100,
+                                                          inactiveThumbColor:
+                                                              Colors.red,
+                                                          inactiveTrackColor:
+                                                              Colors.red.shade100,
+                                                          onChanged: (_) =>
+                                                              _toggleEstado(p),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                ],
+                                              ),
+                                              Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  IconButton(
+                                                    constraints:
+                                                        const BoxConstraints(
+                                                      minWidth: 32,
+                                                      minHeight: 32,
+                                                    ),
+                                                    padding: EdgeInsets.zero,
+                                                    visualDensity:
+                                                        VisualDensity.compact,
+                                                    icon: const Icon(
+                                                      Icons.visibility,
+                                                      color: Colors.blue,
+                                                      size: 20,
+                                                    ),
+                                                    tooltip: 'Ver',
+                                                    onPressed: () =>
+                                                        _verDetalle(p),
+                                                  ),
                                                   if (puedeEditar)
                                                     IconButton(
                                                       constraints:
                                                           const BoxConstraints(
-                                                        minWidth: 36,
-                                                        minHeight: 36,
+                                                        minWidth: 32,
+                                                        minHeight: 32,
                                                       ),
                                                       padding: EdgeInsets.zero,
                                                       visualDensity:
                                                           VisualDensity.compact,
                                                       icon: const Icon(
                                                         Icons.edit_outlined,
+                                                        color: Colors.orange,
                                                         size: 20,
                                                       ),
                                                       tooltip: 'Editar',
@@ -577,36 +642,30 @@ class _ProductosScreenState extends State<ProductosScreen>
                                                         producto: p,
                                                       ),
                                                     ),
-                                                  if (puedeCambiarEstado)
+                                                  if (puedeEditar)
                                                     IconButton(
                                                       constraints:
                                                           const BoxConstraints(
-                                                        minWidth: 36,
-                                                        minHeight: 36,
+                                                        minWidth: 32,
+                                                        minHeight: 32,
                                                       ),
                                                       padding: EdgeInsets.zero,
                                                       visualDensity:
                                                           VisualDensity.compact,
-                                                      icon: Icon(
-                                                        p.estado
-                                                            ? Icons.block
-                                                            : Icons
-                                                                .check_circle_outline,
-                                                        color: p.estado
-                                                            ? Colors.orange
-                                                            : ForesasColors
-                                                                .verdeNatural,
+                                                      icon: const Icon(
+                                                        Icons.delete,
+                                                        color: Colors.red,
                                                         size: 20,
                                                       ),
-                                                      tooltip: p.estado
-                                                          ? 'Inactivar'
-                                                          : 'Activar',
+                                                      tooltip: 'Eliminar',
                                                       onPressed: () =>
-                                                          _toggleEstado(p),
+                                                          _eliminar(p),
                                                     ),
                                                 ],
-                                              )
-                                            : null,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
                                       ),
                                     );
                                   },

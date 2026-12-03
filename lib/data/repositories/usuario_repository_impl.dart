@@ -39,6 +39,11 @@ class UsuarioRepositoryImpl implements UsuarioRepository {
   }
 
   @override
+  Future<void> eliminar(int id) async {
+    await ApiClient.delete('/api/usuarios/$id');
+  }
+
+  @override
   Future<List<RolEntity>> listarRoles() async {
     final list = await ApiClient.get('/api/roles') as List<dynamic>;
     return list.map((e) => RolModel.fromJson(e as Map<String, dynamic>)).toList();

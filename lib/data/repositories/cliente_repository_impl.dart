@@ -39,4 +39,9 @@ class ClienteRepositoryImpl implements ClienteRepository {
     ) as Map<String, dynamic>;
     return ClienteModel.fromJson(json);
   }
+
+  @override
+  Future<void> eliminar(String numeroDocumento) async {
+    await ApiClient.delete('/api/clientes/$numeroDocumento');
+  }
 }

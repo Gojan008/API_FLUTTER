@@ -259,36 +259,45 @@ class _ClientesScreenState extends State<ClientesScreen> {
     }
     final prov = context.read<ClienteProvider>();
     final nuevo = !c.estado;
-    final ok2 = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('${nuevo ? 'Activar' : 'Inactivar'} cliente'),
-        content: Text(
-          '¿Desea ${nuevo ? 'activar' : 'inactivar'} al cliente "${c.nombreCliente}"?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: FilledButton.styleFrom(
-              backgroundColor: ForesasColors.verdeOscuro,
-            ),
-            child: Text(nuevo ? 'Activar' : 'Inactivar'),
-          ),
-        ],
-      ),
-    );
-    if (ok2 != true) return;
-    if (!mounted) return;
     final ok = await prov.cambiarEstado(c.numeroDocumento, nuevo);
     if (!mounted) return;
     _snack(
       ok
           ? 'Cliente ${nuevo ? 'activado' : 'inactivado'}.'
           : prov.error ?? 'Error al cambiar estado.',
+      error: !ok,
+    );
+  }
+
+  Future<void> _eliminar(ClienteEntity c) async {
+    if (c.numeroDocumento == '222222222222') {
+      _snack('No se puede eliminar el Cliente General / Final.', error: true);
+      return;
+    }
+    final confirma = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Eliminar cliente'),
+        content: Text('¿Eliminar al cliente "${c.nombreCliente}"?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Eliminar'),
+          ),
+        ],
+      ),
+    );
+    if (confirma != true || !mounted) return;
+    final prov = context.read<ClienteProvider>();
+    final ok = await prov.eliminar(c.numeroDocumento);
+    if (!mounted) return;
+    _snack(
+      ok ? 'Cliente eliminado.' : prov.error ?? 'Error al eliminar.',
       error: !ok,
     );
   }
@@ -411,53 +420,105 @@ class _ClientesScreenState extends State<ClientesScreen> {
                                 ),
                               ),
                               isThreeLine: true,
-                              trailing: (puedeEditar || puedeCambiarEstado)
-                                  ? Row(
+                              trailing: SizedBox(
+                                width: 174,
+                                height: 56,
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
+                                        Text(
+                                          c.estado ? 'Activo' : 'Inactivo',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: c.estado
+                                                ? Colors.green.shade700
+                                                : Colors.red.shade700,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 4),
+                                        if (puedeCambiarEstado)
+                                          SizedBox(
+                                            width: 48,
+                                            height: 24,
+                                            child: FittedBox(
+                                              fit: BoxFit.contain,
+                                              child: Switch(
+                                                value: c.estado,
+                                                activeThumbColor: Colors.green,
+                                                activeTrackColor:
+                                                    Colors.green.shade100,
+                                                inactiveThumbColor: Colors.red,
+                                                inactiveTrackColor:
+                                                    Colors.red.shade100,
+                                                onChanged: (_) =>
+                                                    _toggleEstado(c),
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        IconButton(
+                                          constraints: const BoxConstraints(
+                                            minWidth: 32,
+                                            minHeight: 32,
+                                          ),
+                                          padding: EdgeInsets.zero,
+                                          visualDensity:
+                                              VisualDensity.compact,
+                                          icon: const Icon(
+                                            Icons.visibility,
+                                            color: Colors.blue,
+                                            size: 20,
+                                          ),
+                                          tooltip: 'Ver',
+                                          onPressed: () => _verDetalle(c),
+                                        ),
                                         if (puedeEditar)
                                           IconButton(
                                             constraints: const BoxConstraints(
-                                              minWidth: 36,
-                                              minHeight: 36,
+                                              minWidth: 32,
+                                              minHeight: 32,
                                             ),
                                             padding: EdgeInsets.zero,
                                             visualDensity:
                                                 VisualDensity.compact,
                                             icon: const Icon(
                                               Icons.edit_outlined,
+                                              color: Colors.orange,
                                               size: 20,
                                             ),
                                             tooltip: 'Editar',
                                             onPressed: () =>
                                                 _dialogoCliente(cliente: c),
                                           ),
-                                        if (puedeCambiarEstado)
+                                        if (puedeEditar)
                                           IconButton(
                                             constraints: const BoxConstraints(
-                                              minWidth: 36,
-                                              minHeight: 36,
+                                              minWidth: 32,
+                                              minHeight: 32,
                                             ),
                                             padding: EdgeInsets.zero,
                                             visualDensity:
                                                 VisualDensity.compact,
-                                            icon: Icon(
-                                              c.estado
-                                                  ? Icons.block
-                                                  : Icons.check_circle_outline,
-                                              color: c.estado
-                                                  ? Colors.orange
-                                                  : ForesasColors.verdeNatural,
+                                            icon: const Icon(
+                                              Icons.delete,
+                                              color: Colors.red,
                                               size: 20,
                                             ),
-                                            tooltip: c.estado
-                                                ? 'Inactivar'
-                                                : 'Activar',
-                                            onPressed: () => _toggleEstado(c),
+                                            tooltip: 'Eliminar',
+                                            onPressed: () => _eliminar(c),
                                           ),
                                       ],
-                                    )
-                                  : null,
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
                           );
                         },

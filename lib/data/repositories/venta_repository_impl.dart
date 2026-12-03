@@ -30,10 +30,12 @@ class VentaRepositoryImpl implements VentaRepository {
     required List<PagoVentaEntity> pagos,
     double iva = 0,
     double descuentoTotal = 0,
+    DateTime? fechaVenta,
   }) async {
     final json = await ApiClient.post('/api/ventas', {
       'numero_documento': numeroDocumento,
       'tipo_venta': tipoVenta,
+      if (fechaVenta != null) 'fecha_venta': fechaVenta.toIso8601String(),
       'iva': iva,
       'descuento_total': descuentoTotal,
       'items': items
@@ -88,5 +90,10 @@ class VentaRepositoryImpl implements VentaRepository {
         nombreUbicacion: m['nombre_ubicacion'] as String? ?? '',
       );
     }).toList();
+  }
+
+  @override
+  Future<void> eliminar(int id) async {
+    await ApiClient.delete('/api/ventas/$id');
   }
 }

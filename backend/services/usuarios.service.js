@@ -64,4 +64,15 @@ async function cambiarEstado(id_usuario, estado) {
   return repo.findById(id_usuario);
 }
 
-module.exports = { listar, detalle, crear, editar, cambiarEstado };
+async function eliminar(id_usuario) {
+  if (Number(id_usuario) === 1) {
+    const e = new Error('No se puede eliminar al usuario administrador principal.');
+    e.status = 409;
+    throw e;
+  }
+  const u = await repo.findById(id_usuario);
+  if (!u) { const e = new Error('Usuario no encontrado.'); e.status = 404; throw e; }
+  await repo.eliminar(id_usuario);
+}
+
+module.exports = { listar, detalle, crear, editar, cambiarEstado, eliminar };
