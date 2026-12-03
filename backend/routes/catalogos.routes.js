@@ -91,3 +91,22 @@ router.patch('/categorias/:id/estado',
 );
 
 module.exports = router;
+
+
+/* ── LOTES FRESCOS TRANSFORMABLES (para formulario de producción) ── */
+router.get('/lotes-frescos',
+  autenticar,
+  async (_req, res) => {
+    try { res.json(await svc.listarLotesFrescosTransformables()); }
+    catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+  }
+);
+
+/* ── LOTES POR PRODUCTO (para ventas) ── */
+router.get('/productos/:id/lotes',
+  autenticar,
+  async (req, res) => {
+    try { res.json(await svc.listarLotesPorProducto(req.params.id)); }
+    catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+  }
+);

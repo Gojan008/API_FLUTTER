@@ -1,9 +1,12 @@
+// ignore_for_file: use_build_context_synchronously
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/app_theme.dart';
 import '../../domain/entities/cliente_entity.dart';
 import '../providers/auth_provider.dart';
 import '../providers/cliente_provider.dart';
+import '../widgets/widgets.dart';
 
 class ClientesScreen extends StatefulWidget {
   const ClientesScreen({super.key});
@@ -31,14 +34,79 @@ class _ClientesScreenState extends State<ClientesScreen> {
 
   void _snack(String msg, {bool error = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).clearSnackBars();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(msg),
-        backgroundColor: error ? Theme.of(context).colorScheme.error : null,
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(msg),
+          backgroundColor: error ? Theme.of(context).colorScheme.error : null,
+        ),
+      );
+  }
+
+  void _verDetalle(ClienteEntity c) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(c.nombreCliente),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 400),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _filaDetalle('Documento', '${c.tipoDocumento} ${c.numeroDocumento}'),
+              if (c.correo?.isNotEmpty == true)
+                _filaDetalle('Correo', c.correo!),
+              if (c.telefono?.isNotEmpty == true)
+                _filaDetalle('Teléfono', c.telefono!),
+              if (c.direccion?.isNotEmpty == true)
+                _filaDetalle('Dirección', c.direccion!),
+              if (c.nombreMunicipio?.isNotEmpty == true)
+                _filaDetalle(
+                  'Ubicación',
+                  '${c.nombreMunicipio}${c.nombreDepartamento != null ? ', ${c.nombreDepartamento}' : ''}',
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cerrar'),
+          ),
+        ],
       ),
     );
   }
+
+  Widget _filaDetalle(String label, String valor) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 96,
+              child: Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: ForesasColors.textoSecundario,
+                ),
+              ),
+            ),
+            Expanded(
+              child: Text(
+                valor,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
 
   void _dialogoCliente({ClienteEntity? cliente}) {
     final formKey = GlobalKey<FormState>();
@@ -55,93 +123,80 @@ class _ClientesScreenState extends State<ClientesScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
           title: Text(isEdit ? 'Editar cliente' : 'Nuevo cliente'),
-          content: SingleChildScrollView(
-            child: Form(
-              key: formKey,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (!isEdit)
-                    TextFormField(
-                      controller: docCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Número de documento *',
-                        border: OutlineInputBorder(),
-                        isDense: true,
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: SizedBox(
+              width: double.maxFinite,
+              child: SingleChildScrollView(
+                child: Form(
+                  key: formKey,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (!isEdit)
+                        FoTextField(
+                          controller: docCtrl,
+                          label: 'Número de documento *',
+                          keyboardType: TextInputType.number,
+                          validator: (v) => (v == null || v.trim().isEmpty)
+                              ? 'Documento obligatorio'
+                              : null,
+                        )
+                      else
+                        InputDecorator(
+                          decoration: const InputDecoration(
+                            labelText: 'Número de documento',
+                          ),
+                          child: Text(cliente.numeroDocumento),
+                        ),
+                      const SizedBox(height: 12),
+                      FoDropdown<String>(
+                        value: tipoDoc,
+                        label: 'Tipo de documento *',
+                        items: const [
+                          DropdownMenuItem(
+                            value: 'CC',
+                            child: Text('Cédula de Ciudadanía (CC)'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'CE',
+                            child: Text('Cédula de Extranjería (CE)'),
+                          ),
+                          DropdownMenuItem(value: 'NIT', child: Text('NIT')),
+                          DropdownMenuItem(
+                            value: 'PAS',
+                            child: Text('Pasaporte (PAS)'),
+                          ),
+                        ],
+                        onChanged: (v) {
+                          if (v != null) setDialogState(() => tipoDoc = v);
+                        },
                       ),
-                      validator: (v) => (v == null || v.trim().isEmpty)
-                          ? 'Documento obligatorio'
-                          : null,
-                    )
-                  else
-                    InputDecorator(
-                      decoration: const InputDecoration(
-                        labelText: 'Número de documento',
-                        border: OutlineInputBorder(),
-                        isDense: true,
+                      const SizedBox(height: 12),
+                      FoTextField(
+                        controller: nomCtrl,
+                        label: 'Nombre o razón social *',
+                        validator: (v) => (v == null || v.trim().isEmpty)
+                            ? 'Nombre obligatorio'
+                            : null,
                       ),
-                      child: Text(cliente.numeroDocumento),
-                    ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    initialValue: tipoDoc,
-                    decoration: const InputDecoration(
-                      labelText: 'Tipo de documento *',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                    items: const [
-                      DropdownMenuItem(value: 'CC', child: Text('Cédula de Ciudadanía (CC)')),
-                      DropdownMenuItem(value: 'CE', child: Text('Cédula de Extranjería (CE)')),
-                      DropdownMenuItem(value: 'NIT', child: Text('NIT')),
-                      DropdownMenuItem(value: 'PAS', child: Text('Pasaporte (PAS)')),
+                      const SizedBox(height: 12),
+                      FoTextField(
+                        controller: correoCtrl,
+                        label: 'Correo electrónico',
+                        keyboardType: TextInputType.emailAddress,
+                      ),
+                      const SizedBox(height: 12),
+                      FoTextField(
+                        controller: telCtrl,
+                        label: 'Teléfono',
+                        keyboardType: TextInputType.phone,
+                      ),
+                      const SizedBox(height: 12),
+                      FoTextField(controller: dirCtrl, label: 'Dirección'),
                     ],
-                    onChanged: (v) {
-                      if (v != null) setDialogState(() => tipoDoc = v);
-                    },
                   ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: nomCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Nombre o razón social *',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                    validator: (v) => (v == null || v.trim().isEmpty)
-                        ? 'Nombre obligatorio'
-                        : null,
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: correoCtrl,
-                    keyboardType: TextInputType.emailAddress,
-                    decoration: const InputDecoration(
-                      labelText: 'Correo electrónico',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: telCtrl,
-                    keyboardType: TextInputType.phone,
-                    decoration: const InputDecoration(
-                      labelText: 'Teléfono',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: dirCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Dirección',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
@@ -151,11 +206,14 @@ class _ClientesScreenState extends State<ClientesScreen> {
               child: const Text('Cancelar'),
             ),
             FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: ForesasColors.verdeOscuro,
+              ),
               onPressed: () async {
                 if (!formKey.currentState!.validate()) return;
                 final nav = Navigator.of(ctx);
                 final prov = context.read<ClienteProvider>();
-                final datos = {
+                final datos = <String, dynamic>{
                   'tipo_documento': tipoDoc,
                   'nombre_cliente': nomCtrl.text.trim(),
                   if (correoCtrl.text.trim().isNotEmpty)
@@ -177,9 +235,11 @@ class _ClientesScreenState extends State<ClientesScreen> {
                 if (!mounted) return;
                 if (ok) {
                   nav.pop();
-                  _snack(isEdit
-                      ? 'Cliente actualizado con éxito.'
-                      : 'Cliente registrado con éxito.');
+                  _snack(
+                    isEdit
+                        ? 'Cliente actualizado con éxito.'
+                        : 'Cliente registrado con éxito.',
+                  );
                 } else {
                   _snack(prov.error ?? 'Error en la operación.', error: true);
                 }
@@ -197,15 +257,15 @@ class _ClientesScreenState extends State<ClientesScreen> {
       _snack('No se puede inactivar el Cliente General / Final.', error: true);
       return;
     }
-
     final prov = context.read<ClienteProvider>();
     final nuevo = !c.estado;
-    final accion = nuevo ? 'activar' : 'inactivar';
-    final confirma = await showDialog<bool>(
+    final ok2 = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('${nuevo ? 'Activar' : 'Inactivar'} cliente'),
-        content: Text('¿Desea $accion al cliente "${c.nombreCliente}"?'),
+        content: Text(
+          '¿Desea ${nuevo ? 'activar' : 'inactivar'} al cliente "${c.nombreCliente}"?',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
@@ -213,22 +273,24 @@ class _ClientesScreenState extends State<ClientesScreen> {
           ),
           FilledButton(
             onPressed: () => Navigator.of(ctx).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: ForesasColors.verdeOscuro,
+            ),
             child: Text(nuevo ? 'Activar' : 'Inactivar'),
           ),
         ],
       ),
     );
-
-    if (confirma != true) return;
+    if (ok2 != true) return;
     if (!mounted) return;
-
     final ok = await prov.cambiarEstado(c.numeroDocumento, nuevo);
     if (!mounted) return;
-    if (ok) {
-      _snack('Cliente ${nuevo ? 'activado' : 'inactivado'} correctamente.');
-    } else {
-      _snack(prov.error ?? 'Error al cambiar estado.', error: true);
-    }
+    _snack(
+      ok
+          ? 'Cliente ${nuevo ? 'activado' : 'inactivado'}.'
+          : prov.error ?? 'Error al cambiar estado.',
+      error: !ok,
+    );
   }
 
   @override
@@ -244,7 +306,9 @@ class _ClientesScreenState extends State<ClientesScreen> {
     return Scaffold(
       floatingActionButton: puedeRegistrar
           ? FloatingActionButton.extended(
-              onPressed: () => _dialogoCliente(),
+              backgroundColor: ForesasColors.verdeOscuro,
+              foregroundColor: Colors.white,
+              onPressed: _dialogoCliente,
               icon: const Icon(Icons.person_add_outlined),
               label: const Text('Nuevo cliente'),
             )
@@ -252,125 +316,148 @@ class _ClientesScreenState extends State<ClientesScreen> {
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.all(12),
-            child: TextField(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
+            child: FoSearchBar(
               controller: _search,
-              decoration: InputDecoration(
-                hintText: 'Buscar cliente por nombre, documento o correo…',
-                prefixIcon: const Icon(Icons.search),
-                border: const OutlineInputBorder(),
-                isDense: true,
-                suffixIcon: _search.text.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(Icons.clear),
-                        onPressed: () {
-                          _search.clear();
-                          context.read<ClienteProvider>().cargar();
-                        },
-                      )
-                    : null,
-              ),
+              hint: 'Buscar cliente por nombre, documento o correo…',
               onChanged: (v) =>
                   context.read<ClienteProvider>().cargar(busqueda: v),
+              onClear: () {
+                _search.clear();
+                context.read<ClienteProvider>().cargar();
+              },
             ),
           ),
           Expanded(
             child: prov.loading
-                ? const Center(child: CircularProgressIndicator())
+                ? const FoLoadingState(label: 'Cargando clientes…')
                 : prov.clientes.isEmpty
-                    ? const Center(child: Text('No hay clientes registrados.'))
+                    ? const FoEmptyState(
+                        icon: Icons.people_outline,
+                        title: 'Sin clientes',
+                        subtitle: 'No hay clientes que coincidan.',
+                      )
                     : ListView.builder(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 80),
                         itemCount: prov.clientes.length,
-                        padding: const EdgeInsets.only(bottom: 80),
                         itemBuilder: (_, i) {
                           final c = prov.clientes[i];
                           return Card(
-                            margin: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 4,
-                            ),
                             child: ListTile(
+                              onTap: () => _verDetalle(c),
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
                               leading: CircleAvatar(
                                 backgroundColor: c.estado
-                                    ? cs.primaryContainer
+                                    ? ForesasColors.verdeOscuroContainer
                                     : cs.surfaceContainerHighest,
                                 child: Text(
                                   c.nombreCliente.isNotEmpty
                                       ? c.nombreCliente[0].toUpperCase()
                                       : '?',
                                   style: TextStyle(
+                                    fontWeight: FontWeight.w700,
                                     color: c.estado
-                                        ? cs.onPrimaryContainer
+                                        ? ForesasColors.verdeOscuro
                                         : cs.outline,
                                   ),
                                 ),
                               ),
-                              title: Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      c.nombreCliente,
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        color: c.estado ? null : cs.outline,
-                                      ),
-                                    ),
-                                  ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: c.estado
-                                          ? Colors.green.withValues(alpha: 0.15)
-                                          : Colors.grey.withValues(alpha: 0.2),
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    child: Text(
-                                      c.estado ? 'Activo' : 'Inactivo',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w600,
-                                        color: c.estado ? Colors.green : Colors.grey,
-                                      ),
-                                    ),
-                                  ),
-                                ],
+                              title: Text(
+                                c.nombreCliente,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  color: c.estado
+                                      ? null
+                                      : ForesasColors.textoSecundario,
+                                ),
                               ),
                               subtitle: Padding(
-                                padding: const EdgeInsets.only(top: 4),
+                                padding: const EdgeInsets.only(top: 3),
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text('${c.tipoDocumento}: ${c.numeroDocumento}'),
-                                    if (c.correo != null && c.correo!.isNotEmpty)
-                                      Text('Correo: ${c.correo!}'),
-                                    if (c.telefono != null && c.telefono!.isNotEmpty)
-                                      Text('Tel: ${c.telefono!}'),
+                                    Text(
+                                      '${c.tipoDocumento}: ${c.numeroDocumento}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontSize: 12),
+                                    ),
+                                    if (c.correo?.isNotEmpty == true)
+                                      Text(
+                                        c.correo!,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          color: ForesasColors.textoSecundario,
+                                        ),
+                                      ),
+                                    if (c.telefono?.isNotEmpty == true)
+                                      Text(
+                                        'Tel: ${c.telefono!}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          color: ForesasColors.textoSecundario,
+                                        ),
+                                      ),
                                   ],
                                 ),
                               ),
-                              trailing: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (puedeEditar)
-                                    IconButton(
-                                      icon: const Icon(Icons.edit_outlined),
-                                      tooltip: 'Editar cliente',
-                                      onPressed: () => _dialogoCliente(cliente: c),
-                                    ),
-                                  if (puedeCambiarEstado)
-                                    IconButton(
-                                      icon: Icon(
-                                        c.estado ? Icons.block : Icons.check_circle_outline,
-                                        color: c.estado ? Colors.orange : Colors.green,
-                                      ),
-                                      tooltip: c.estado ? 'Inactivar' : 'Activar',
-                                      onPressed: () => _toggleEstado(c),
-                                    ),
-                                ],
-                              ),
+                              isThreeLine: true,
+                              trailing: (puedeEditar || puedeCambiarEstado)
+                                  ? Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (puedeEditar)
+                                          IconButton(
+                                            constraints: const BoxConstraints(
+                                              minWidth: 36,
+                                              minHeight: 36,
+                                            ),
+                                            padding: EdgeInsets.zero,
+                                            visualDensity:
+                                                VisualDensity.compact,
+                                            icon: const Icon(
+                                              Icons.edit_outlined,
+                                              size: 20,
+                                            ),
+                                            tooltip: 'Editar',
+                                            onPressed: () =>
+                                                _dialogoCliente(cliente: c),
+                                          ),
+                                        if (puedeCambiarEstado)
+                                          IconButton(
+                                            constraints: const BoxConstraints(
+                                              minWidth: 36,
+                                              minHeight: 36,
+                                            ),
+                                            padding: EdgeInsets.zero,
+                                            visualDensity:
+                                                VisualDensity.compact,
+                                            icon: Icon(
+                                              c.estado
+                                                  ? Icons.block
+                                                  : Icons.check_circle_outline,
+                                              color: c.estado
+                                                  ? Colors.orange
+                                                  : ForesasColors.verdeNatural,
+                                              size: 20,
+                                            ),
+                                            tooltip: c.estado
+                                                ? 'Inactivar'
+                                                : 'Activar',
+                                            onPressed: () => _toggleEstado(c),
+                                          ),
+                                      ],
+                                    )
+                                  : null,
                             ),
                           );
                         },

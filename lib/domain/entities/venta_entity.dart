@@ -1,8 +1,30 @@
+/// Lote disponible para venta (cargado desde GET /api/catalogos/productos/:id/lotes)
+class LoteDisponibleEntity {
+  final int idLote;
+  final String numeroLote;
+  final double cantidadDisponible;
+  final DateTime fechaVencimiento;
+  final String nombreUbicacion;
+
+  const LoteDisponibleEntity({
+    required this.idLote,
+    required this.numeroLote,
+    required this.cantidadDisponible,
+    required this.fechaVencimiento,
+    required this.nombreUbicacion,
+  });
+}
+
 class ItemVentaEntity {
   final int idProducto;
   final double cantidad;
+  final int? idLote; // si null → el backend elige FEFO
 
-  const ItemVentaEntity({required this.idProducto, required this.cantidad});
+  const ItemVentaEntity({
+    required this.idProducto,
+    required this.cantidad,
+    this.idLote,
+  });
 }
 
 class PagoVentaEntity {

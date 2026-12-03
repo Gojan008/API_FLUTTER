@@ -60,10 +60,11 @@ async function findById(id_venta) {
 
 /**
  * Crea la venta completa de forma atómica (FEFO).
- * items: [{id_producto, cantidad}]
+ * items: [{id_producto, cantidad}] (si se envía id_lote se usa ese, sino FEFO)
  * pagos: [{metodo, monto_recibido, referencia}]
+ * iva, descuento_total opcionales (valores en pesos)
  */
-async function crear({ numero_documento, id_usuario, tipo_venta, items, pagos }) {
+async function crear({ numero_documento, id_usuario, tipo_venta, items, pagos, iva = 0, descuento_total = 0 }) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -79,7 +80,7 @@ async function crear({ numero_documento, id_usuario, tipo_venta, items, pagos })
     for (const item of items) {
       let pendiente = Number(item.cantidad);
 
-      // Obtener unidad_medida del producto
+      // Obtener unidad_medida y precio del producto
       const prdR = await client.query(
         `SELECT unidad_medida, ${precioCol} AS precio FROM productos WHERE id_producto=$1`,
         [item.id_producto]
@@ -91,9 +92,45 @@ async function crear({ numero_documento, id_usuario, tipo_venta, items, pagos })
       }
       const { unidad_medida, precio } = prdR.rows[0];
 
+      // Si el cliente envió id_lote específico, usar ese (validar stock)
+      if (item.id_lote) {
+        const loteR = await client.query(
+          `SELECT id_lote, cantidad_disponible, fecha_vencimiento
+           FROM lotes
+           WHERE id_lote=$1 AND estado=true
+             AND fecha_vencimiento >= CURRENT_DATE
+           FOR UPDATE`,
+          [item.id_lote]
+        );
+        if (!loteR.rows[0]) {
+          throw Object.assign(
+            new Error(`Lote ${item.id_lote} no disponible o vencido.`), { status: 409 }
+          );
+        }
+        if (Number(loteR.rows[0].cantidad_disponible) < pendiente) {
+          throw Object.assign(
+            new Error(`Stock insuficiente en lote ${item.id_lote}.`), { status: 409 }
+          );
+        }
+        const lote = loteR.rows[0];
+        await client.query(
+          'UPDATE lotes SET cantidad_disponible = cantidad_disponible - $1 WHERE id_lote=$2',
+          [pendiente, lote.id_lote]
+        );
+        const subtotal = Math.round(pendiente * Number(precio) * 100) / 100;
+        subtotalTotal += subtotal;
+        lineasDetalle.push({
+          id_producto:    item.id_producto,
+          id_lote:        lote.id_lote,
+          cantidad:       pendiente,
+          unidad_medida,
+          precio_unitario: Number(precio),
+        });
+        pendiente = 0;
+        continue;
+      }
+
       // FEFO: lotes activos, no vencidos, con stock > 0, MÁS PRÓXIMOS a vencer primero.
-      // Paso 1: obtener ids de lotes del producto (sin outer-join para poder usar FOR UPDATE).
-      // Paso 2: bloquear y filtrar sobre la tabla lotes directamente.
       const idLotesR = await client.query(
         `SELECT l.id_lote
          FROM lotes l
@@ -168,14 +205,21 @@ async function crear({ numero_documento, id_usuario, tipo_venta, items, pagos })
       }
     }
 
-    // Totales (IVA y descuento se pasan desde el body; defecto 0)
-    const total_pagar = Math.round(subtotalTotal * 100) / 100;
+    // Totales: subtotal - descuento_total + iva
+    const ivaVal = Number(iva) || 0;
+    const descVal = Number(descuento_total) || 0;
+    const total_pagar = Math.round((subtotalTotal - descVal + ivaVal) * 100) / 100;
+    if (total_pagar < 0) {
+      throw Object.assign(
+        new Error('El total a pagar no puede ser negativo.'), { status: 400 }
+      );
+    }
 
     // Insertar venta
     const ventaR = await client.query(
-      `INSERT INTO ventas (numero_documento, id_usuario, tipo_venta, total_pagar)
-       VALUES ($1,$2,$3,$4) RETURNING id_venta`,
-      [numero_documento, id_usuario, tipo_venta, total_pagar]
+      `INSERT INTO ventas (numero_documento, id_usuario, tipo_venta, iva, descuento_total, total_pagar)
+       VALUES ($1,$2,$3,$4,$5,$6) RETURNING id_venta`,
+      [numero_documento, id_usuario, tipo_venta, ivaVal, descVal, total_pagar]
     );
     const id_venta = ventaR.rows[0].id_venta;
 
@@ -201,6 +245,91 @@ async function crear({ numero_documento, id_usuario, tipo_venta, items, pagos })
 
     await client.query('COMMIT');
     return id_venta;
+  } catch (e) {
+    await client.query('ROLLBACK');
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * Actualiza campos editables de la venta (sin modificar detalle).
+ * Solo permite cambiar: numero_documento, tipo_venta, iva, descuento_total,
+ *   y recalcula total_pagar = subtotal - descuento_total + iva.
+ */
+async function actualizar(id_venta, { numero_documento, tipo_venta, iva, descuento_total }) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    // Verificar que la venta exista y esté activa
+    const ventaR = await client.query(
+      'SELECT estado FROM ventas WHERE id_venta=$1', [id_venta]
+    );
+    if (!ventaR.rows[0]) {
+      throw Object.assign(new Error('Venta no encontrada.'), { status: 404 });
+    }
+    if (!ventaR.rows[0].estado) {
+      throw Object.assign(new Error('No se puede editar una venta anulada.'), { status: 409 });
+    }
+
+    // Calcular subtotal actual
+    const subtotalR = await client.query(
+      `SELECT SUM(dv.cantidad * dv.precio_unitario) AS subtotal
+       FROM detalle_venta dv WHERE dv.id_venta=$1`,
+      [id_venta]
+    );
+    const subtotal = Number(subtotalR.rows[0]?.subtotal) || 0;
+
+    // Validar que tipo_venta sea válido si se envió
+    if (tipo_venta && !['Detal', 'Mayorista'].includes(tipo_venta)) {
+      throw Object.assign(new Error('tipo_venta debe ser Detal o Mayorista.'), { status: 400 });
+    }
+
+    // Calcular nuevo total
+    const ivaVal = iva === undefined ? 0 : Number(iva);
+    const descVal = descuento_total === undefined ? 0 : Number(descuento_total);
+    const total_pagar = Math.round((subtotal - descVal + ivaVal) * 100) / 100;
+    if (total_pagar < 0) {
+      throw Object.assign(
+        new Error('El total a pagar no puede ser negativo.'), { status: 400 }
+      );
+    }
+
+    // Construir SET dinámico
+    const updates = [];
+    const params = [];
+    let idx = 1;
+
+    if (numero_documento !== undefined) {
+      updates.push(`numero_documento = $${idx++}`); params.push(numero_documento);
+    }
+    if (tipo_venta !== undefined) {
+      updates.push(`tipo_venta = $${idx++}`); params.push(tipo_venta);
+    }
+    if (iva !== undefined) {
+      updates.push(`iva = $${idx++}`); params.push(ivaVal);
+    }
+    if (descuento_total !== undefined) {
+      updates.push(`descuento_total = $${idx++}`); params.push(descVal);
+    }
+    // total_pagar siempre se recalcula
+    updates.push(`total_pagar = $${idx++}`); params.push(total_pagar);
+
+    if (updates.length === 0) {
+      await client.query('ROLLBACK');
+      throw Object.assign(new Error('No hay campos para actualizar.'), { status: 400 });
+    }
+
+    params.push(id_venta);
+    await client.query(
+      `UPDATE ventas SET ${updates.join(', ')} WHERE id_venta=$${params.length}`,
+      params
+    );
+
+    await client.query('COMMIT');
+    return findById(id_venta);
   } catch (e) {
     await client.query('ROLLBACK');
     throw e;
@@ -251,4 +380,4 @@ async function anular(id_venta, motivo_anulacion) {
   }
 }
 
-module.exports = { listar, findById, crear, anular };
+module.exports = { listar, findById, crear, actualizar, anular };

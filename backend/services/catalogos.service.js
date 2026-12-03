@@ -96,4 +96,23 @@ module.exports = {
   listarDepartamentos, listarMunicipios,
   listarUbicaciones, crearUbicacion, editarUbicacion, cambiarEstadoUbicacion,
   listarCategorias, crearCategoria, editarCategoria, cambiarEstadoCategoria,
+  listarLotesPorProducto,
+  listarLotesFrescosTransformables,
 };
+
+/* ── LOTES POR PRODUCTO ── */
+async function listarLotesPorProducto(id_producto) {
+  if (!id_producto) {
+    const e = new Error('El id_producto es obligatorio.'); e.status = 400; throw e;
+  }
+  const n = Number(id_producto);
+  if (isNaN(n) || n <= 0) {
+    const e = new Error('id_producto debe ser un número positivo.'); e.status = 400; throw e;
+  }
+  return repo.listarLotesPorProducto(n);
+}
+
+/* ── LOTES FRESCOS TRANSFORMABLES (para formulario de producción) ── */
+async function listarLotesFrescosTransformables() {
+  return repo.listarLotesFrescosTransformables();
+}

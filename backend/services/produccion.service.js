@@ -3,7 +3,10 @@
 const repo = require('../repositories/produccion.repository');
 
 async function listar(query) {
-  return repo.listar({ estado: query.estado || '' });
+  return repo.listar({
+    busqueda: query.busqueda || '',
+    estado:   query.estado   || '',
+  });
 }
 
 async function detalle(id_produccion) {
@@ -13,23 +16,65 @@ async function detalle(id_produccion) {
 }
 
 async function iniciar(body, id_usuario) {
-  const { id_lote_origen, cantidad_a_procesar, observaciones } = body;
+  const {
+    id_lote_origen, cantidad_a_procesar, observaciones,
+    merma_estimada, cantidad_estimada_congelada,
+  } = body;
+
   if (!id_lote_origen || !cantidad_a_procesar) {
     throw Object.assign(
       new Error('Campos obligatorios: id_lote_origen, cantidad_a_procesar.'), { status: 400 }
     );
   }
   if (Number(cantidad_a_procesar) <= 0) {
-    throw Object.assign(new Error('cantidad_a_procesar debe ser mayor a 0.'), { status: 400 });
+    throw Object.assign(
+      new Error('cantidad_a_procesar debe ser mayor a 0.'), { status: 400 }
+    );
   }
-  const id = await repo.iniciar({ id_usuario, id_lote_origen, cantidad_a_procesar, observaciones });
+  if (merma_estimada !== undefined && Number(merma_estimada) < 0) {
+    throw Object.assign(
+      new Error('merma_estimada no puede ser negativa.'), { status: 400 }
+    );
+  }
+  if (cantidad_estimada_congelada !== undefined && Number(cantidad_estimada_congelada) < 0) {
+    throw Object.assign(
+      new Error('cantidad_estimada_congelada no puede ser negativa.'), { status: 400 }
+    );
+  }
+
+  const id = await repo.iniciar({
+    id_usuario,
+    id_lote_origen,
+    cantidad_a_procesar,
+    observaciones,
+    merma_estimada,
+    cantidad_estimada_congelada,
+  });
   return repo.findById(id);
+}
+
+async function editar(id_produccion, body) {
+  const { observaciones, merma_estimada, cantidad_estimada_congelada } = body;
+  if (merma_estimada !== undefined && Number(merma_estimada) < 0) {
+    throw Object.assign(
+      new Error('merma_estimada no puede ser negativa.'), { status: 400 }
+    );
+  }
+  if (cantidad_estimada_congelada !== undefined && Number(cantidad_estimada_congelada) < 0) {
+    throw Object.assign(
+      new Error('cantidad_estimada_congelada no puede ser negativa.'), { status: 400 }
+    );
+  }
+  return repo.editar(id_produccion, { observaciones, merma_estimada, cantidad_estimada_congelada });
 }
 
 async function finalizar(id_produccion, body) {
   const { merma, obtenidos } = body;
+
   if (merma === undefined || merma === null) {
-    throw Object.assign(new Error('El campo merma es obligatorio para finalizar.'), { status: 400 });
+    throw Object.assign(
+      new Error('El campo merma es obligatorio para finalizar.'), { status: 400 }
+    );
   }
   if (!Array.isArray(obtenidos) || obtenidos.length === 0) {
     throw Object.assign(
@@ -44,6 +89,7 @@ async function finalizar(id_produccion, body) {
       );
     }
   }
+
   await repo.finalizar(id_produccion, { merma, obtenidos });
   return repo.findById(id_produccion);
 }
@@ -53,4 +99,4 @@ async function anular(id_produccion) {
   return repo.findById(id_produccion);
 }
 
-module.exports = { listar, detalle, iniciar, finalizar, anular };
+module.exports = { listar, detalle, iniciar, editar, finalizar, anular };

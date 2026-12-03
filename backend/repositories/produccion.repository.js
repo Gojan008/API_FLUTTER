@@ -2,14 +2,30 @@
 
 const pool = require('../db');
 
-async function listar({ estado }) {
+/* ── LISTAR con búsqueda opcional y filtro de estado ── */
+async function listar({ busqueda = '', estado = '' }) {
   const params = [];
-  let where = '';
-  if (estado) { params.push(estado); where = 'WHERE pr.estado=$1'; }
+  const conds = [];
+
+  if (busqueda) {
+    params.push(`%${busqueda}%`);
+    conds.push(`(l.numero_lote ILIKE $${params.length}
+               OR u.nombre || ' ' || u.apellido ILIKE $${params.length})`);
+  }
+  if (estado) {
+    params.push(estado);
+    conds.push(`pr.estado = $${params.length}`);
+  }
+
+  const where = conds.length ? 'WHERE ' + conds.join(' AND ') : '';
+
   const r = await pool.query(
-    `SELECT pr.id_produccion, pr.fecha_produccion, pr.cantidad_a_procesar,
-            pr.merma, pr.estado, pr.fecha_finalizacion, pr.observaciones,
-            l.numero_lote, u.nombre || ' ' || u.apellido AS usuario
+    `SELECT pr.id_produccion, pr.id_lote_origen, pr.fecha_produccion,
+            pr.cantidad_a_procesar, pr.merma, pr.merma_estimada,
+            pr.cantidad_estimada_congelada, pr.estado,
+            pr.fecha_finalizacion, pr.observaciones,
+            l.numero_lote,
+            u.nombre || ' ' || u.apellido AS usuario
      FROM produccion pr
      JOIN lotes    l ON l.id_lote    = pr.id_lote_origen
      JOIN usuarios u ON u.id_usuario = pr.id_usuario
@@ -20,34 +36,40 @@ async function listar({ estado }) {
   return r.rows;
 }
 
+/* ── DETALLE completo con sub-tabla ── */
 async function findById(id_produccion) {
   const pR = await pool.query(
-    `SELECT pr.*, l.numero_lote, l.cantidad_disponible AS stock_lote_origen,
+    `SELECT pr.*, l.numero_lote,
+            l.cantidad_disponible AS stock_lote_origen,
             u.nombre || ' ' || u.apellido AS usuario
      FROM produccion pr
      JOIN lotes    l ON l.id_lote    = pr.id_lote_origen
      JOIN usuarios u ON u.id_usuario = pr.id_usuario
-     WHERE pr.id_produccion=$1`,
+     WHERE pr.id_produccion = $1`,
     [id_produccion]
   );
   if (!pR.rows[0]) return null;
 
   const detalle = await pool.query(
-    `SELECT dp.id_detalle_produccion, dp.id_producto, dp.cantidad_obtenida,
-            dp.unidad_medida, p.presentacion, p.tipo_producto, c.nombre_categoria,
+    `SELECT dp.id_detalle_produccion, dp.id_produccion,
+            dp.id_producto, dp.cantidad_obtenida, dp.unidad_medida,
+            p.presentacion, p.tipo_producto, c.nombre_categoria,
             lt.id_lote, lt.numero_lote
      FROM detalle_produccion dp
      JOIN productos  p  ON p.id_producto  = dp.id_producto
      JOIN categorias c  ON c.id_categoria = p.id_categoria
      LEFT JOIN lotes lt ON lt.id_detalle_produccion = dp.id_detalle_produccion
-     WHERE dp.id_produccion=$1`,
+     WHERE dp.id_produccion = $1`,
     [id_produccion]
   );
   return { ...pR.rows[0], detalle: detalle.rows };
 }
 
 /* ── INICIAR producción (estado 'En proceso') ── */
-async function iniciar({ id_usuario, id_lote_origen, cantidad_a_procesar, observaciones }) {
+async function iniciar({
+  id_usuario, id_lote_origen, cantidad_a_procesar,
+  observaciones, merma_estimada, cantidad_estimada_congelada,
+}) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -60,7 +82,7 @@ async function iniciar({ id_usuario, id_lote_origen, cantidad_a_procesar, observ
        FROM lotes l
        LEFT JOIN detalle_compra dc      ON dc.id_detalle_compra    = l.id_detalle_compra
        LEFT JOIN detalle_produccion dp  ON dp.id_detalle_produccion = l.id_detalle_produccion
-       WHERE l.id_lote=$1`,
+       WHERE l.id_lote = $1`,
       [id_lote_origen]
     );
     const lote = lR.rows[0];
@@ -80,9 +102,8 @@ async function iniciar({ id_usuario, id_lote_origen, cantidad_a_procesar, observ
       );
     }
 
-    // El producto del lote DEBE ser Fresca
     const prodR = await client.query(
-      'SELECT tipo_producto FROM productos WHERE id_producto=$1',
+      'SELECT tipo_producto FROM productos WHERE id_producto = $1',
       [lote.id_producto]
     );
     if (!prodR.rows[0] || prodR.rows[0].tipo_producto !== 'Fresca') {
@@ -103,9 +124,18 @@ async function iniciar({ id_usuario, id_lote_origen, cantidad_a_procesar, observ
     }
 
     const r = await client.query(
-      `INSERT INTO produccion (id_usuario, id_lote_origen, cantidad_a_procesar, observaciones)
-       VALUES ($1,$2,$3,$4) RETURNING id_produccion`,
-      [id_usuario, id_lote_origen, cantidad_a_procesar, observaciones || null]
+      `INSERT INTO produccion
+         (id_usuario, id_lote_origen, cantidad_a_procesar,
+          observaciones, merma_estimada, cantidad_estimada_congelada)
+       VALUES ($1,$2,$3,$4,$5,$6) RETURNING id_produccion`,
+      [
+        id_usuario,
+        id_lote_origen,
+        cantidad_a_procesar,
+        observaciones || null,
+        merma_estimada != null ? Number(merma_estimada) : null,
+        cantidad_estimada_congelada != null ? Number(cantidad_estimada_congelada) : null,
+      ]
     );
     await client.query('COMMIT');
     return r.rows[0].id_produccion;
@@ -117,6 +147,43 @@ async function iniciar({ id_usuario, id_lote_origen, cantidad_a_procesar, observ
   }
 }
 
+/* ── EDITAR datos mientras está "En proceso" ── */
+async function editar(id_produccion, { observaciones, merma_estimada, cantidad_estimada_congelada }) {
+  const pR = await pool.query(
+    'SELECT estado FROM produccion WHERE id_produccion = $1', [id_produccion]
+  );
+  if (!pR.rows[0]) throw Object.assign(new Error('Producción no encontrada.'), { status: 404 });
+  if (pR.rows[0].estado !== 'En proceso') {
+    throw Object.assign(
+      new Error('Solo se puede editar una producción "En proceso".'), { status: 409 }
+    );
+  }
+
+  const sets = [];
+  const params = [];
+  let idx = 1;
+
+  if (observaciones !== undefined) {
+    sets.push(`observaciones = $${idx++}`); params.push(observaciones);
+  }
+  if (merma_estimada !== undefined) {
+    sets.push(`merma_estimada = $${idx++}`); params.push(merma_estimada);
+  }
+  if (cantidad_estimada_congelada !== undefined) {
+    sets.push(`cantidad_estimada_congelada = $${idx++}`); params.push(cantidad_estimada_congelada);
+  }
+  if (sets.length === 0) {
+    throw Object.assign(new Error('No hay campos para actualizar.'), { status: 400 });
+  }
+
+  params.push(id_produccion);
+  await pool.query(
+    `UPDATE produccion SET ${sets.join(', ')} WHERE id_produccion = $${params.length}`,
+    params
+  );
+  return findById(id_produccion);
+}
+
 /* ── FINALIZAR producción ── */
 async function finalizar(id_produccion, { merma, obtenidos }) {
   const client = await pool.connect();
@@ -124,7 +191,7 @@ async function finalizar(id_produccion, { merma, obtenidos }) {
     await client.query('BEGIN');
 
     const pR = await client.query(
-      'SELECT * FROM produccion WHERE id_produccion=$1', [id_produccion]
+      'SELECT * FROM produccion WHERE id_produccion = $1', [id_produccion]
     );
     const prod = pR.rows[0];
     if (!prod) {
@@ -143,7 +210,7 @@ async function finalizar(id_produccion, { merma, obtenidos }) {
 
     // Descontar del lote origen
     await client.query(
-      'UPDATE lotes SET cantidad_disponible = cantidad_disponible - $1 WHERE id_lote=$2',
+      'UPDATE lotes SET cantidad_disponible = cantidad_disponible - $1 WHERE id_lote = $2',
       [prod.cantidad_a_procesar, prod.id_lote_origen]
     );
 
@@ -155,9 +222,8 @@ async function finalizar(id_produccion, { merma, obtenidos }) {
         );
       }
 
-      // El producto obtenido DEBE ser Congelada
       const prdR = await client.query(
-        'SELECT tipo_producto, unidad_medida FROM productos WHERE id_producto=$1',
+        'SELECT tipo_producto, unidad_medida FROM productos WHERE id_producto = $1',
         [o.id_producto]
       );
       if (!prdR.rows[0]) {
@@ -175,9 +241,10 @@ async function finalizar(id_produccion, { merma, obtenidos }) {
         );
       }
 
-      // Unicidad de numero_lote
+      const unidad = prdR.rows[0].unidad_medida || 'bolsa';
+
       const dupL = await client.query(
-        'SELECT id_lote FROM lotes WHERE numero_lote=$1', [o.numero_lote]
+        'SELECT id_lote FROM lotes WHERE numero_lote = $1', [o.numero_lote]
       );
       if (dupL.rows.length > 0) {
         throw Object.assign(
@@ -188,28 +255,31 @@ async function finalizar(id_produccion, { merma, obtenidos }) {
       const dpR = await client.query(
         `INSERT INTO detalle_produccion
            (id_produccion, id_producto, cantidad_obtenida, unidad_medida)
-         VALUES ($1,$2,$3,'bolsa') RETURNING id_detalle_produccion`,
-        [id_produccion, o.id_producto, o.cantidad_obtenida]
+         VALUES ($1,$2,$3,$4) RETURNING id_detalle_produccion`,
+        [id_produccion, o.id_producto, o.cantidad_obtenida, unidad]
       );
       const id_detalle_produccion = dpR.rows[0].id_detalle_produccion;
 
-      // Lote congelado con origen en detalle_produccion (es_transformable=false)
       await client.query(
         `INSERT INTO lotes
            (numero_lote, id_detalle_produccion, fecha_vencimiento, tipo_empaque,
             cantidad_disponible, id_ubicacion, es_transformable)
          VALUES ($1,$2,$3,$4,$5,$6, false)`,
         [
-          o.numero_lote, id_detalle_produccion, o.fecha_vencimiento,
-          o.tipo_empaque || 'Bolsa', o.cantidad_obtenida, o.id_ubicacion || 1,
+          o.numero_lote,
+          id_detalle_produccion,
+          o.fecha_vencimiento,
+          o.tipo_empaque || 'Bolsa',
+          o.cantidad_obtenida,
+          o.id_ubicacion || 1,
         ]
       );
     }
 
     await client.query(
       `UPDATE produccion
-       SET estado='Finalizada', merma=$1, fecha_finalizacion=LOCALTIMESTAMP
-       WHERE id_produccion=$2`,
+       SET estado = 'Finalizada', merma = $1, fecha_finalizacion = LOCALTIMESTAMP
+       WHERE id_produccion = $2`,
       [merma, id_produccion]
     );
 
@@ -229,7 +299,7 @@ async function anular(id_produccion) {
     await client.query('BEGIN');
 
     const pR = await client.query(
-      'SELECT * FROM produccion WHERE id_produccion=$1', [id_produccion]
+      'SELECT estado FROM produccion WHERE id_produccion = $1', [id_produccion]
     );
     const prod = pR.rows[0];
     if (!prod) {
@@ -241,9 +311,8 @@ async function anular(id_produccion) {
       );
     }
 
-    // Marcar como Anulada (no descuentan stock porque aún no finalizó)
     await client.query(
-      "UPDATE produccion SET estado='Anulada' WHERE id_produccion=$1",
+      "UPDATE produccion SET estado = 'Anulada' WHERE id_produccion = $1",
       [id_produccion]
     );
 
@@ -256,4 +325,4 @@ async function anular(id_produccion) {
   }
 }
 
-module.exports = { listar, findById, iniciar, finalizar, anular };
+module.exports = { listar, findById, iniciar, editar, finalizar, anular };

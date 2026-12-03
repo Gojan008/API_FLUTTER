@@ -257,6 +257,8 @@ class FakeVentaRepo implements VentaRepository {
     required String tipoVenta,
     required List<ItemVentaEntity> items,
     required List<PagoVentaEntity> pagos,
+    double iva = 0,
+    double descuentoTotal = 0,
   }) async {
     llamadasCrear++;
     if (simularStockInsuficiente) {
@@ -267,7 +269,22 @@ class FakeVentaRepo implements VentaRepository {
   }
 
   @override
+  Future<VentaEntity> actualizar(int id, Map<String, dynamic> datos) async =>
+      _ventaFake(15000);
+
+  @override
   Future<VentaEntity> anular(int id, String motivo) async => _ventaFake(15000);
+
+  @override
+  Future<List<LoteDisponibleEntity>> listarLotes(int idProducto) async => [
+    LoteDisponibleEntity(
+      idLote: 1,
+      numeroLote: 'LOTE-001',
+      cantidadDisponible: 10,
+      fechaVencimiento: DateTime(2027, 6, 1),
+      nombreUbicacion: 'Módulo 315',
+    ),
+  ];
 
   VentaEntity _ventaFake(double total) => VentaEntity(
     idVenta: 1,

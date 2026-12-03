@@ -1,3 +1,4 @@
+// ignore_for_file: use_build_context_synchronously
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -5,7 +6,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:http/http.dart' as http;
 
+import '../../core/app_theme.dart';
 import '../providers/auth_provider.dart';
+import '../widgets/widgets.dart';
+import 'login_screen.dart';
 
 class PerfilScreen extends StatefulWidget {
   const PerfilScreen({super.key});
@@ -21,7 +25,7 @@ class _PerfilScreenState extends State<PerfilScreen> {
   final _telefonoCtrl = TextEditingController();
 
   bool _editando = false;
-  String? _fotoPreviewBase64; // base64 puro (sin prefijo data:)
+  String? _fotoPreviewBase64;
 
   @override
   void initState() {
@@ -40,22 +44,15 @@ class _PerfilScreenState extends State<PerfilScreen> {
     super.dispose();
   }
 
-  // Selección de imagen por URL en web (input tipo file no está disponible sin
-  // paquetes externos; usamos un campo de texto para la URL en web y conversión
-  // a base64 para almacenamiento compacto).
   Future<void> _seleccionarFoto() async {
-    // En web solicitamos URL directa; en producción se puede cambiar a file_picker.
     final ctrl = TextEditingController();
     final url = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('URL de la foto de perfil'),
-        content: TextField(
+        content: FoTextField(
           controller: ctrl,
-          decoration: const InputDecoration(
-            labelText: 'https://...',
-            border: OutlineInputBorder(),
-          ),
+          label: 'https://…',
           keyboardType: TextInputType.url,
         ),
         actions: [
@@ -64,6 +61,9 @@ class _PerfilScreenState extends State<PerfilScreen> {
             child: const Text('Cancelar'),
           ),
           FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: ForesasColors.verdeOscuro,
+            ),
             onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
             child: const Text('Usar URL'),
           ),
@@ -72,8 +72,6 @@ class _PerfilScreenState extends State<PerfilScreen> {
     );
 
     if (url == null || url.isEmpty) return;
-
-    // Descargar y convertir a base64 para persistirla independiente del origen
     try {
       final resp = await http.get(Uri.parse(url));
       if (resp.statusCode == 200) {
@@ -84,24 +82,20 @@ class _PerfilScreenState extends State<PerfilScreen> {
         if (mounted) _snack('No se pudo descargar la imagen.', error: true);
       }
     } catch (e) {
-      if (mounted) _snack('Error al cargar la imagen: $e', error: true);
+      if (mounted) _snack('Error: $e', error: true);
     }
   }
 
   Future<void> _guardar() async {
     if (!_formKey.currentState!.validate()) return;
-
     final datos = <String, dynamic>{
       'nombre': _nombreCtrl.text.trim(),
       'apellido': _apellidoCtrl.text.trim(),
       'telefono': _telefonoCtrl.text.trim().isEmpty
           ? null
           : _telefonoCtrl.text.trim(),
+      if (_fotoPreviewBase64 != null) 'foto_url': _fotoPreviewBase64,
     };
-    if (_fotoPreviewBase64 != null) {
-      datos['foto_url'] = _fotoPreviewBase64;
-    }
-
     final ok = await context.read<AuthProvider>().actualizarPerfil(datos);
     if (!mounted) return;
     if (ok) {
@@ -133,7 +127,6 @@ class _PerfilScreenState extends State<PerfilScreen> {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final u = auth.auth;
-    final cs = Theme.of(context).colorScheme;
 
     return Scaffold(
       appBar: AppBar(
@@ -141,11 +134,11 @@ class _PerfilScreenState extends State<PerfilScreen> {
         actions: [
           if (!_editando)
             IconButton(
-              icon: const Icon(Icons.edit),
+              icon: const Icon(Icons.edit_outlined),
               tooltip: 'Editar perfil',
               onPressed: () => setState(() => _editando = true),
-            ),
-          if (_editando)
+            )
+          else
             TextButton(
               onPressed: () => setState(() {
                 _editando = false;
@@ -173,11 +166,11 @@ class _PerfilScreenState extends State<PerfilScreen> {
                     child: Stack(
                       alignment: Alignment.bottomRight,
                       children: [
-                        _buildAvatar(u, cs),
+                        _buildAvatar(u),
                         if (_editando)
                           CircleAvatar(
                             radius: 14,
-                            backgroundColor: cs.primary,
+                            backgroundColor: ForesasColors.verdeOscuro,
                             child: const Icon(
                               Icons.camera_alt,
                               size: 16,
@@ -188,39 +181,51 @@ class _PerfilScreenState extends State<PerfilScreen> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  // Chip de rol
-                  Chip(
-                    label: Text(u?.rol ?? ''),
-                    backgroundColor: cs.primaryContainer,
-                    labelStyle: TextStyle(color: cs.onPrimaryContainer),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: ForesasColors.verdeOscuroContainer,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      u?.rol ?? '',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: ForesasColors.verdeOscuro,
+                        fontSize: 13,
+                      ),
+                    ),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 28),
 
                   // ── Campos ──
                   if (_editando) ...[
-                    _campo(
-                      ctrl: _nombreCtrl,
+                    FoTextField(
+                      controller: _nombreCtrl,
                       label: 'Nombre',
-                      icon: Icons.person,
+                      prefixIcon: Icons.person_outline,
                       validator: (v) => (v == null || v.trim().isEmpty)
                           ? 'El nombre es obligatorio'
                           : null,
                     ),
-                    const SizedBox(height: 16),
-                    _campo(
-                      ctrl: _apellidoCtrl,
+                    const SizedBox(height: 14),
+                    FoTextField(
+                      controller: _apellidoCtrl,
                       label: 'Apellido',
-                      icon: Icons.person_outline,
+                      prefixIcon: Icons.person_outline,
                       validator: (v) => (v == null || v.trim().isEmpty)
                           ? 'El apellido es obligatorio'
                           : null,
                     ),
-                    const SizedBox(height: 16),
-                    _campo(
-                      ctrl: _telefonoCtrl,
+                    const SizedBox(height: 14),
+                    FoTextField(
+                      controller: _telefonoCtrl,
                       label: 'Teléfono / Celular',
-                      icon: Icons.phone,
-                      keyboard: TextInputType.phone,
+                      prefixIcon: Icons.phone_outlined,
+                      keyboardType: TextInputType.phone,
                       validator: (v) {
                         if (v == null || v.isEmpty) return null;
                         if (v.length > 15) return 'Máximo 15 caracteres';
@@ -228,7 +233,6 @@ class _PerfilScreenState extends State<PerfilScreen> {
                       },
                     ),
                     const SizedBox(height: 8),
-                    // Correo — solo lectura
                     _infoTile(
                       label: 'Correo',
                       valor: u?.correo ?? '',
@@ -238,7 +242,7 @@ class _PerfilScreenState extends State<PerfilScreen> {
                     _infoTile(
                       label: 'Nombre',
                       valor: u?.nombre ?? '—',
-                      icon: Icons.person,
+                      icon: Icons.person_outline,
                     ),
                     _infoTile(
                       label: 'Apellido',
@@ -255,48 +259,35 @@ class _PerfilScreenState extends State<PerfilScreen> {
                       valor: (u?.telefono?.isNotEmpty == true)
                           ? u!.telefono!
                           : 'No registrado',
-                      icon: Icons.phone,
+                      icon: Icons.phone_outlined,
                     ),
                   ],
 
                   const SizedBox(height: 32),
 
                   if (_editando)
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton(
-                        onPressed: auth.loadingPerfil ? null : _guardar,
-                        child: auth.loadingPerfil
-                            ? const SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : const Text('Guardar cambios'),
-                      ),
+                    FoFilledButton(
+                      label: 'Guardar cambios',
+                      icon: Icons.save_outlined,
+                      loading: auth.loadingPerfil,
+                      backgroundColor: ForesasColors.verdeOscuro,
+                      onPressed: _guardar,
                     ),
 
                   const Divider(height: 48),
 
-                  // Botón de cerrar sesión siempre visible
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      icon: const Icon(Icons.logout),
-                      label: const Text('Cerrar sesión'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: cs.error,
-                        side: BorderSide(color: cs.error),
-                      ),
-                      onPressed: () async {
-                        final nav = Navigator.of(context);
-                        await context.read<AuthProvider>().logout();
-                        nav.pushNamedAndRemoveUntil('/', (r) => false);
-                      },
-                    ),
+                  FoOutlinedButton(
+                    label: 'Cerrar sesión',
+                    icon: Icons.logout,
+                    color: Theme.of(context).colorScheme.error,
+                    onPressed: () async {
+                      final nav = Navigator.of(context);
+                      await context.read<AuthProvider>().logout();
+                      nav.pushAndRemoveUntil(
+                        MaterialPageRoute(builder: (_) => const LoginScreen()),
+                        (_) => false,
+                      );
+                    },
                   ),
                 ],
               ),
@@ -307,8 +298,7 @@ class _PerfilScreenState extends State<PerfilScreen> {
     );
   }
 
-  Widget _buildAvatar(dynamic u, ColorScheme cs) {
-    // Prioridad: preview local > foto persistida > iniciales
+  Widget _buildAvatar(dynamic u) {
     if (_fotoPreviewBase64 != null) {
       Uint8List? bytes;
       try {
@@ -321,7 +311,7 @@ class _PerfilScreenState extends State<PerfilScreen> {
         return CircleAvatar(
           radius: 52,
           backgroundImage: MemoryImage(bytes),
-          backgroundColor: cs.primaryContainer,
+          backgroundColor: ForesasColors.verdeOscuroContainer,
         );
       }
     }
@@ -330,19 +320,18 @@ class _PerfilScreenState extends State<PerfilScreen> {
     if (foto != null && foto.isNotEmpty) {
       if (foto.startsWith('data:')) {
         try {
-          final b64 = foto.split(',').last;
-          final bytes = base64Decode(b64);
+          final bytes = base64Decode(foto.split(',').last);
           return CircleAvatar(
             radius: 52,
             backgroundImage: MemoryImage(bytes),
-            backgroundColor: cs.primaryContainer,
+            backgroundColor: ForesasColors.verdeOscuroContainer,
           );
         } catch (_) {}
       }
       return CircleAvatar(
         radius: 52,
         backgroundImage: NetworkImage(foto),
-        backgroundColor: cs.primaryContainer,
+        backgroundColor: ForesasColors.verdeOscuroContainer,
       );
     }
 
@@ -351,30 +340,17 @@ class _PerfilScreenState extends State<PerfilScreen> {
         : '?';
     return CircleAvatar(
       radius: 52,
-      backgroundColor: cs.primaryContainer,
+      backgroundColor: ForesasColors.verdeOscuroContainer,
       child: Text(
         inicial,
-        style: TextStyle(fontSize: 36, color: cs.onPrimaryContainer),
+        style: const TextStyle(
+          fontSize: 36,
+          fontWeight: FontWeight.w700,
+          color: ForesasColors.verdeOscuro,
+        ),
       ),
     );
   }
-
-  Widget _campo({
-    required TextEditingController ctrl,
-    required String label,
-    required IconData icon,
-    TextInputType keyboard = TextInputType.text,
-    String? Function(String?)? validator,
-  }) => TextFormField(
-    controller: ctrl,
-    keyboardType: keyboard,
-    decoration: InputDecoration(
-      labelText: label,
-      prefixIcon: Icon(icon),
-      border: const OutlineInputBorder(),
-    ),
-    validator: validator,
-  );
 
   Widget _infoTile({
     required String label,
@@ -384,16 +360,22 @@ class _PerfilScreenState extends State<PerfilScreen> {
     padding: const EdgeInsets.symmetric(vertical: 6),
     child: Row(
       children: [
-        Icon(icon, size: 20, color: Theme.of(context).colorScheme.primary),
+        Icon(icon, size: 20, color: ForesasColors.verdeOscuro),
         const SizedBox(width: 12),
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               label,
-              style: const TextStyle(fontSize: 11, color: Colors.grey),
+              style: const TextStyle(
+                fontSize: 11,
+                color: ForesasColors.textoSecundario,
+              ),
             ),
-            Text(valor, style: const TextStyle(fontSize: 15)),
+            Text(
+              valor,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
+            ),
           ],
         ),
       ],

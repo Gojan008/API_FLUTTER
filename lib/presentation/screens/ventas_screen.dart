@@ -223,33 +223,44 @@ class _RegistrarVentaTabState extends State<_RegistrarVentaTab> {
         Container(
           color: cs.surfaceContainerLow,
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _docCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Documento cliente',
-                    prefixIcon: Icon(Icons.person_search),
-                    border: OutlineInputBorder(),
-                    isDense: true,
+          child: SizedBox(
+            width: double.infinity,
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _docCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Documento cliente',
+                      prefixIcon: Icon(Icons.person_search),
+                      border: OutlineInputBorder(),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              DropdownButton<String>(
-                value: _tipoVenta,
-                isDense: true,
-                items: const [
-                  DropdownMenuItem(value: 'Detal', child: Text('Detal')),
-                  DropdownMenuItem(
-                    value: 'Mayorista',
-                    child: Text('Mayorista'),
+                const SizedBox(width: 10),
+                SizedBox(
+                  width: 132,
+                  child: DropdownButtonFormField<String>(
+                    initialValue: _tipoVenta,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Tipo',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: const [
+                      DropdownMenuItem(value: 'Detal', child: Text('Detal')),
+                      DropdownMenuItem(
+                        value: 'Mayorista',
+                        child: Text('Mayorista'),
+                      ),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) setState(() => _tipoVenta = value);
+                    },
                   ),
-                ],
-                onChanged: (v) => setState(() => _tipoVenta = v!),
-              ),
-            ],
+                ),
+              ],
+            ),
           ),
         ),
 

@@ -1,11 +1,65 @@
+// ignore_for_file: use_build_context_synchronously
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/api_client.dart';
+import '../../core/app_theme.dart';
 import '../../domain/entities/produccion_entity.dart';
+import '../../domain/entities/producto_entity.dart';
 import '../providers/produccion_provider.dart';
 import '../providers/producto_provider.dart';
 import '../providers/auth_provider.dart';
+import '../widgets/widgets.dart';
 
+// ══════════════════════════════════════════════════════════════
+// Modelos ligeros para catálogos cargados en pantalla
+// ══════════════════════════════════════════════════════════════
+class _LoteFresco {
+  final int idLote;
+  final String numeroLote;
+  final double cantidadDisponible;
+  final String fechaVencimiento; // yyyy-mm-dd
+  final String nombreCategoria;
+  final String presentacion;
+
+  const _LoteFresco({
+    required this.idLote,
+    required this.numeroLote,
+    required this.cantidadDisponible,
+    required this.fechaVencimiento,
+    required this.nombreCategoria,
+    required this.presentacion,
+  });
+
+  factory _LoteFresco.fromJson(Map<String, dynamic> j) => _LoteFresco(
+    idLote: j['id_lote'] as int,
+    numeroLote: j['numero_lote'] as String,
+    cantidadDisponible: double.tryParse('${j['cantidad_disponible']}') ?? 0,
+    fechaVencimiento: (j['fecha_vencimiento'] as String).substring(0, 10),
+    nombreCategoria: j['nombre_categoria'] as String? ?? '',
+    presentacion: j['presentacion'] as String? ?? '',
+  );
+
+  String get etiqueta =>
+      '$numeroLote · ${cantidadDisponible.toStringAsFixed(1)} kg'
+      ' · vence $fechaVencimiento'
+      ' ($nombreCategoria $presentacion)';
+}
+
+class _Ubicacion {
+  final int idUbicacion;
+  final String nombre;
+  const _Ubicacion({required this.idUbicacion, required this.nombre});
+  factory _Ubicacion.fromJson(Map<String, dynamic> j) => _Ubicacion(
+    idUbicacion: j['id_ubicacion'] as int,
+    nombre: j['nombre_ubicacion'] as String,
+  );
+}
+
+// ══════════════════════════════════════════════════════════════
+// Pantalla principal
+// ══════════════════════════════════════════════════════════════
 class ProduccionScreen extends StatefulWidget {
   const ProduccionScreen({super.key});
 
@@ -42,8 +96,11 @@ class _ProduccionScreenState extends State<ProduccionScreen>
       children: [
         TabBar(
           controller: _tab,
+          indicatorColor: ForesasColors.verdeOscuro,
+          labelColor: ForesasColors.verdeOscuro,
+          unselectedLabelColor: ForesasColors.textoSecundario,
           tabs: const [
-            Tab(icon: Icon(Icons.list_alt), text: 'Historial'),
+            Tab(icon: Icon(Icons.list_alt_outlined), text: 'Historial'),
             Tab(icon: Icon(Icons.add_circle_outline), text: 'Nueva'),
           ],
         ),
@@ -52,11 +109,13 @@ class _ProduccionScreenState extends State<ProduccionScreen>
             controller: _tab,
             physics: const NeverScrollableScrollPhysics(),
             children: [
-              const _ListaProduccionTab(),
+              const _HistorialTab(),
               canRegistrar
-                  ? const _NuevaProduccionTab()
-                  : const Center(
-                      child: Text('Sin permiso para registrar producción.'),
+                  ? const _NuevaTab()
+                  : const FoEmptyState(
+                      icon: Icons.lock_outline,
+                      title: 'Sin permiso',
+                      subtitle: 'No tienes permiso para registrar producción.',
                     ),
             ],
           ),
@@ -66,543 +125,867 @@ class _ProduccionScreenState extends State<ProduccionScreen>
   }
 }
 
-// ─────────────────────────────────────────────────────────────
-// Tab 1: Historial
-// ─────────────────────────────────────────────────────────────
-class _ListaProduccionTab extends StatelessWidget {
-  const _ListaProduccionTab();
+// ══════════════════════════════════════════════════════════════
+// PESTAÑA 1 — Historial
+// ══════════════════════════════════════════════════════════════
+class _HistorialTab extends StatefulWidget {
+  const _HistorialTab();
 
-  Color _colorEstado(String e) => switch (e) {
-    'En proceso' => Colors.orange,
-    'Finalizada' => Colors.green,
-    _ => Colors.grey,
-  };
+  @override
+  State<_HistorialTab> createState() => _HistorialTabState();
+}
+
+class _HistorialTabState extends State<_HistorialTab> {
+  final _searchCtrl = TextEditingController();
+  String? _estadoFiltro;
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  void _reload() => context.read<ProduccionProvider>().cargar(
+    busqueda: _searchCtrl.text,
+    estado: _estadoFiltro,
+  );
 
   @override
   Widget build(BuildContext context) {
     final prov = context.watch<ProduccionProvider>();
-    if (prov.loading) return const Center(child: CircularProgressIndicator());
 
-    return RefreshIndicator(
-      onRefresh: () => context.read<ProduccionProvider>().cargar(),
-      child: prov.producciones.isEmpty
-          ? const Center(child: Text('Sin registros de producción'))
-          : ListView.builder(
-              itemCount: prov.producciones.length,
-              itemBuilder: (_, i) {
-                final p = prov.producciones[i];
-                return Card(
-                  margin: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 4,
-                  ),
-                  child: ListTile(
-                    leading: CircleAvatar(
-                      backgroundColor: _colorEstado(p.estado).withAlpha(40),
-                      child: Icon(Icons.blender, color: _colorEstado(p.estado)),
+    return Column(
+      children: [
+        // ── Buscador + filtro ──────────────────────────────
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
+          child: Row(
+            children: [
+              Expanded(
+                child: FoSearchBar(
+                  controller: _searchCtrl,
+                  hint: 'Buscar lote o usuario…',
+                  onChanged: (_) => _reload(),
+                  onClear: () {
+                    _searchCtrl.clear();
+                    _reload();
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              // SizedBox fijo → evita assert input_decorator:973 en Row
+              SizedBox(
+                width: 148,
+                child: DropdownButtonFormField<String?>(
+                  initialValue: _estadoFiltro,
+                  decoration: const InputDecoration(labelText: 'Estado'),
+                  items: const [
+                    DropdownMenuItem(value: null, child: Text('Todos')),
+                    DropdownMenuItem(
+                      value: 'En proceso',
+                      child: Text('En proceso'),
                     ),
-                    title: Text('Lote origen: ${p.numeroLote}'),
-                    subtitle: Text(
-                      '${p.cantidadAProcesar} kg · '
-                      '${p.fechaProduccion.toLocal().toString().substring(0, 16)}',
+                    DropdownMenuItem(
+                      value: 'Finalizada',
+                      child: Text('Finalizada'),
                     ),
-                    trailing: Chip(
-                      label: Text(
-                        p.estado,
-                        style: TextStyle(
-                          color: _colorEstado(p.estado),
-                          fontWeight: FontWeight.bold,
-                          fontSize: 11,
+                    DropdownMenuItem(value: 'Anulada', child: Text('Anulada')),
+                  ],
+                  onChanged: (v) {
+                    setState(() => _estadoFiltro = v);
+                    _reload();
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        // ── Lista ─────────────────────────────────────────
+        Expanded(
+          child: prov.loading
+              ? const FoLoadingState(label: 'Cargando producciones…')
+              : RefreshIndicator(
+                  onRefresh: () async => _reload(),
+                  child: prov.producciones.isEmpty
+                      ? const FoEmptyState(
+                          icon: Icons.blender_outlined,
+                          title: 'Sin producciones',
+                          subtitle:
+                              'No hay registros con los filtros actuales.',
+                        )
+                      : ListView.builder(
+                          padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+                          itemCount: prov.producciones.length,
+                          itemBuilder: (_, i) =>
+                              _ProduccionTile(item: prov.producciones[i]),
                         ),
-                      ),
-                      backgroundColor: _colorEstado(p.estado).withAlpha(30),
-                      side: BorderSide.none,
-                    ),
-                    onTap: () => _verDetalle(context, p),
-                  ),
-                );
-              },
-            ),
-    );
-  }
-
-  void _verDetalle(BuildContext context, ProduccionEntity p) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (_) => _DetalleProduccionSheet(produccion: p),
+                ),
+        ),
+      ],
     );
   }
 }
 
-// ─────────────────────────────────────────────────────────────
-// Modal detalle de producción
-// ─────────────────────────────────────────────────────────────
-class _DetalleProduccionSheet extends StatelessWidget {
-  final ProduccionEntity produccion;
-  const _DetalleProduccionSheet({required this.produccion});
+// ── Tile de la lista ────────────────────────────────────────
+class _ProduccionTile extends StatelessWidget {
+  final ProduccionEntity item;
+  const _ProduccionTile({required this.item});
 
   @override
   Widget build(BuildContext context) {
-    final p = produccion;
-    final cs = Theme.of(context).colorScheme;
-
-    return DraggableScrollableSheet(
-      expand: false,
-      initialChildSize: 0.6,
-      maxChildSize: 0.9,
-      builder: (_, scroll) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-        child: ListView(
-          controller: scroll,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: cs.outlineVariant,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'Producción #${p.idProduccion}',
-              style: Theme.of(context).textTheme.titleLarge
-                  ?.copyWith(fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 4),
-            Text('Lote origen: ${p.numeroLote}'),
-            Text(
-              'Estado: ${p.estado}',
-              style: TextStyle(
-                color: p.estado == 'Finalizada'
-                    ? Colors.green
-                    : p.estado == 'En proceso'
-                    ? Colors.orange
-                    : Colors.grey,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            Text(
-              'Fecha: ${p.fechaProduccion.toLocal().toString().substring(0, 16)}',
-            ),
-            if (p.observaciones?.isNotEmpty == true)
-              Text(
-                'Obs: ${p.observaciones}',
-                style: const TextStyle(color: Colors.grey, fontSize: 12),
-              ),
-            const Divider(height: 20),
-            _filaDato('Cantidad a procesar', '${p.cantidadAProcesar} kg'),
-            _filaDato('Merma', p.merma != null ? '${p.merma} kg' : '—'),
-            _filaDato('Stock lote origen restante', '${p.stockLoteOrigen} kg'),
-            if (p.fechaFinalizacion != null)
-              _filaDato(
-                'Finalización',
-                p.fechaFinalizacion!.toLocal().toString().substring(0, 16),
-              ),
-            if (p.detalle.isNotEmpty) ...[
-              const Divider(height: 20),
-              Text(
-                'Lotes obtenidos',
-                style: Theme.of(context).textTheme.titleSmall
-                    ?.copyWith(fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 8),
-              ...p.detalle.map(
-                (d) => Card(
-                  child: ListTile(
-                    dense: true,
-                    leading: const Icon(Icons.ac_unit),
-                    title: Text('${d.nombreCategoria} ${d.tipoProducto}'),
-                    subtitle: Text(d.numeroLote ?? ''),
-                    trailing: Text(
-                      '${d.cantidadObtenida} ${d.unidadMedida}',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-            const SizedBox(height: 16),
-            // Botón anular si está en proceso
-            if (p.estado == 'En proceso')
-              OutlinedButton.icon(
-                icon: const Icon(Icons.cancel_outlined),
-                label: const Text('Anular producción'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: cs.error,
-                  side: BorderSide(color: cs.error),
-                ),
-                onPressed: () async {
-                  final nav = Navigator.of(context);
-                  final ok = await context.read<ProduccionProvider>().anular(
-                    p.idProduccion,
-                  );
-                  nav.pop();
-                  if (!context.mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        ok
-                            ? 'Producción anulada'
-                            : context.read<ProduccionProvider>().error ??
-                                  'Error',
-                      ),
-                      backgroundColor: ok
-                          ? null
-                          : Theme.of(context).colorScheme.error,
-                    ),
-                  );
-                },
-              ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cerrar'),
-            ),
-          ],
+    final p = item;
+    return Card(
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        leading: Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: ForesasColors.verdeOscuroContainer,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: const Icon(
+            Icons.blender_outlined,
+            color: ForesasColors.verdeOscuro,
+            size: 20,
+          ),
+        ),
+        title: Text(
+          'Lote origen: ${p.numeroLote}',
+          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+        ),
+        subtitle: Text(
+          '${p.cantidadAProcesar.toStringAsFixed(1)} kg · '
+          '${p.fechaProduccion.toLocal().toString().substring(0, 16)}\n'
+          '${p.usuario}',
+          style: const TextStyle(
+            color: ForesasColors.textoSecundario,
+            fontSize: 12,
+          ),
+        ),
+        isThreeLine: true,
+        trailing: FoEstadoChip(estado: p.estado),
+        onTap: () => showModalBottomSheet(
+          context: context,
+          isScrollControlled: true,
+          builder: (_) => _DetalleSheet(idProduccion: p.idProduccion),
         ),
       ),
     );
   }
+}
 
-  Widget _filaDato(String label, String valor) => Padding(
+// ══════════════════════════════════════════════════════════════
+// Sheet de DETALLE (Read + Update + Delete/Anular + Finalizar)
+// Carga datos frescos del servidor al abrir.
+// ══════════════════════════════════════════════════════════════
+class _DetalleSheet extends StatefulWidget {
+  final int idProduccion;
+  const _DetalleSheet({required this.idProduccion});
+
+  @override
+  State<_DetalleSheet> createState() => _DetalleSheetState();
+}
+
+class _DetalleSheetState extends State<_DetalleSheet> {
+  ProduccionEntity? _prod;
+  bool _cargando = true;
+  String? _errorCarga;
+
+  // Estados de sub-vistas
+  bool _modoEditar = false;
+  bool _modoFinalizar = false;
+
+  // Controladores de edición
+  final _obsCtrl = TextEditingController();
+  final _mermaEstCtrl = TextEditingController();
+  final _cantEstCtrl = TextEditingController();
+
+  // Datos para finalizar
+  List<_ItemSalida> _itemsSalida = [];
+  List<ProductoEntity> _congelados = [];
+  List<_Ubicacion> _ubicaciones = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _cargarDetalle();
+  }
+
+  @override
+  void dispose() {
+    _obsCtrl.dispose();
+    _mermaEstCtrl.dispose();
+    _cantEstCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _cargarDetalle() async {
+    setState(() {
+      _cargando = true;
+      _errorCarga = null;
+    });
+    try {
+      final p = await context.read<ProduccionProvider>().repository.detalle(
+        widget.idProduccion,
+      );
+      if (mounted) {
+        setState(() {
+          _prod = p;
+          _cargando = false;
+          _obsCtrl.text = p.observaciones ?? '';
+          _mermaEstCtrl.text = p.mermaEstimada?.toStringAsFixed(2) ?? '';
+          _cantEstCtrl.text =
+              p.cantidadEstimadaCongelada?.toStringAsFixed(2) ?? '';
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _cargando = false;
+          _errorCarga = '$e';
+        });
+      }
+    }
+  }
+
+  Future<void> _cargarDatosFinalizar() async {
+    // Productos congelados
+    _congelados = context
+        .read<ProductoProvider>()
+        .productos
+        .where((p) => p.tipoProducto == 'Congelada' && p.estado)
+        .toList();
+
+    // Ubicaciones desde la API
+    try {
+      final raw = await ApiClient.get(
+        '/api/catalogos/ubicaciones?estado=true',
+      ) as List<dynamic>;
+      _ubicaciones = raw
+          .map((e) => _Ubicacion.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
+      _ubicaciones = [
+        const _Ubicacion(idUbicacion: 1, nombre: 'Módulo 315'),
+        const _Ubicacion(idUbicacion: 2, nombre: 'Módulo 366'),
+      ];
+    }
+
+    // Inicializar con un ítem de salida vacío
+    if (_itemsSalida.isEmpty) {
+      _itemsSalida = [_ItemSalida()];
+    }
+  }
+
+  // ── Guardar edición ─────────────────────────────────────
+  Future<void> _guardarEdicion() async {
+    final datos = <String, dynamic>{
+      if (_obsCtrl.text.trim().isNotEmpty)
+        'observaciones': _obsCtrl.text.trim()
+      else
+        'observaciones': null,
+      if (_mermaEstCtrl.text.trim().isNotEmpty)
+        'merma_estimada': double.tryParse(_mermaEstCtrl.text.trim()),
+      if (_cantEstCtrl.text.trim().isNotEmpty)
+        'cantidad_estimada_congelada': double.tryParse(
+          _cantEstCtrl.text.trim(),
+        ),
+    };
+    final ok = await context.read<ProduccionProvider>().editar(
+      widget.idProduccion,
+      datos,
+    );
+    if (!mounted) return;
+    if (ok) {
+      _snack('Producción actualizada.');
+      setState(() => _modoEditar = false);
+      _cargarDetalle();
+    } else {
+      _snackError(
+        context.read<ProduccionProvider>().error ?? 'Error al actualizar',
+      );
+    }
+  }
+
+  // ── Finalizar ───────────────────────────────────────────
+  Future<void> _finalizar(double merma) async {
+    // Validar ítems
+    for (final item in _itemsSalida) {
+      if (item.idProducto == null ||
+          item.cantCtrl.text.trim().isEmpty ||
+          item.loteCtrl.text.trim().isEmpty ||
+          item.vencCtrl.text.trim().isEmpty ||
+          item.idUbicacion == null) {
+        _snackError('Complete todos los campos de cada ítem de salida.');
+        return;
+      }
+    }
+
+    final obtenidos = _itemsSalida
+        .map(
+          (i) => {
+            'id_producto': i.idProducto,
+            'cantidad_obtenida': double.tryParse(i.cantCtrl.text.trim()) ?? 0,
+            'numero_lote': i.loteCtrl.text.trim(),
+            'fecha_vencimiento': i.vencCtrl.text.trim(),
+            'tipo_empaque': 'Bolsa',
+            'id_ubicacion': i.idUbicacion,
+          },
+        )
+        .toList();
+
+    final ok = await context.read<ProduccionProvider>().finalizar(
+      widget.idProduccion,
+      {'merma': merma, 'obtenidos': obtenidos},
+    );
+    if (!mounted) return;
+    if (ok) {
+      _snack('Producción finalizada y lotes creados.');
+      setState(() {
+        _modoFinalizar = false;
+        _itemsSalida = [];
+      });
+      _cargarDetalle();
+    } else {
+      _snackError(
+        context.read<ProduccionProvider>().error ?? 'Error al finalizar',
+      );
+    }
+  }
+
+  // ── Anular ──────────────────────────────────────────────
+  Future<void> _confirmarAnular() async {
+    final confirmar = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('Anular producción'),
+        content: const Text(
+          '¿Seguro que deseas anular esta producción? No se puede deshacer.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+            ),
+            child: const Text('Anular'),
+          ),
+        ],
+      ),
+    );
+    if (confirmar != true) return;
+
+    final ok = await context.read<ProduccionProvider>().anular(
+      widget.idProduccion,
+    );
+    if (!mounted) return;
+    if (ok) {
+      Navigator.pop(context); // cierra sheet
+      _snack('Producción anulada.');
+    } else {
+      _snackError(
+        context.read<ProduccionProvider>().error ?? 'Error al anular',
+      );
+    }
+  }
+
+  void _snack(String msg) => ScaffoldMessenger.of(context)
+    ..clearSnackBars()
+    ..showSnackBar(SnackBar(content: Text(msg)));
+
+  void _snackError(String msg) => ScaffoldMessenger.of(context)
+    ..clearSnackBars()
+    ..showSnackBar(
+      SnackBar(
+        content: Text(msg),
+        backgroundColor: Theme.of(context).colorScheme.error,
+      ),
+    );
+
+  // ── UI ──────────────────────────────────────────────────
+  @override
+  Widget build(BuildContext context) {
+    return DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.7,
+      maxChildSize: 0.97,
+      builder: (_, scroll) {
+        if (_cargando) {
+          return const Center(child: FoLoadingState(label: 'Cargando…'));
+        }
+        if (_errorCarga != null) {
+          return FoEmptyState(
+            icon: Icons.error_outline,
+            title: 'Error al cargar',
+            subtitle: _errorCarga,
+            actionLabel: 'Reintentar',
+            onAction: _cargarDetalle,
+          );
+        }
+        final p = _prod!;
+        return ListView(
+          controller: scroll,
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+          children: [
+            const FoSheetHandle(),
+            const SizedBox(height: 8),
+            _buildCabecera(p),
+            const Divider(height: 24),
+            if (_modoEditar && p.estado == 'En proceso')
+              _buildFormEditar()
+            else if (_modoFinalizar && p.estado == 'En proceso')
+              _buildFormFinalizar(p)
+            else ...[
+              _buildVista(p),
+              const SizedBox(height: 20),
+              _buildBotones(p),
+            ],
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildCabecera(ProduccionEntity p) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Producción #${p.idProduccion}',
+                style: Theme.of(context).textTheme.titleLarge
+                    ?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                'Lote: ${p.numeroLote}',
+                style: const TextStyle(color: ForesasColors.textoSecundario),
+              ),
+              Text(
+                p.fechaProduccion.toLocal().toString().substring(0, 16),
+                style: const TextStyle(
+                  color: ForesasColors.textoSecundario,
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ),
+        ),
+        FoEstadoChip(estado: p.estado),
+      ],
+    );
+  }
+
+  Widget _buildVista(ProduccionEntity p) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _fila(
+          'Cantidad a procesar',
+          '${p.cantidadAProcesar.toStringAsFixed(1)} kg',
+        ),
+        if (p.mermaEstimada != null)
+          _fila('Merma estimada', '${p.mermaEstimada!.toStringAsFixed(1)} kg'),
+        if (p.cantidadEstimadaCongelada != null)
+          _fila(
+            'Est. congelada',
+            '${p.cantidadEstimadaCongelada!.toStringAsFixed(1)} bol.',
+          ),
+        if (p.merma != null)
+          _fila('Merma real', '${p.merma!.toStringAsFixed(1)} kg'),
+        if (p.stockLoteOrigen > 0)
+          _fila(
+            'Stock lote origen',
+            '${p.stockLoteOrigen.toStringAsFixed(1)} kg',
+          ),
+        if (p.fechaFinalizacion != null)
+          _fila(
+            'Finalización',
+            p.fechaFinalizacion!.toLocal().toString().substring(0, 16),
+          ),
+        if (p.observaciones?.isNotEmpty == true)
+          _fila('Observaciones', p.observaciones!),
+        _fila('Registrado por', p.usuario),
+
+        // Lotes / ítems obtenidos
+        if (p.detalle.isNotEmpty) ...[
+          const Divider(height: 20),
+          const FoSectionHeader(title: 'Lotes obtenidos'),
+          ...p.detalle.map(
+            (d) => Card(
+              child: ListTile(
+                dense: true,
+                leading: const Icon(
+                  Icons.ac_unit,
+                  color: ForesasColors.verdeNatural,
+                ),
+                title: Text(
+                  '${d.nombreCategoria} ${d.tipoProducto} · ${d.presentacion}',
+                ),
+                subtitle: d.numeroLote != null ? Text(d.numeroLote!) : null,
+                trailing: Text(
+                  '${d.cantidadObtenida.toStringAsFixed(1)} ${d.unidadMedida}',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildFormEditar() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        FoSectionHeader(
+          title: 'Editar producción',
+          color: Theme.of(context).colorScheme.primary,
+        ),
+        const SizedBox(height: 10),
+        FoTextField(
+          controller: _obsCtrl,
+          label: 'Observaciones',
+          prefixIcon: Icons.notes_outlined,
+          maxLines: 2,
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: FoTextField(
+                controller: _mermaEstCtrl,
+                label: 'Merma estimada',
+                suffixText: 'kg',
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,2}')),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: FoTextField(
+                controller: _cantEstCtrl,
+                label: 'Est. congelada',
+                suffixText: 'bol.',
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,2}')),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        FoButtonRow(
+          confirmLabel: 'Guardar cambios',
+          confirmIcon: Icons.save_outlined,
+          loading: context.watch<ProduccionProvider>().loading,
+          onCancel: () => setState(() => _modoEditar = false),
+          onConfirm: _guardarEdicion,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFormFinalizar(ProduccionEntity p) {
+    final loading = context.watch<ProduccionProvider>().loading;
+    final mermaCtrl = TextEditingController(
+      text: p.mermaEstimada?.toStringAsFixed(1) ?? '0',
+    );
+
+    return StatefulBuilder(
+      builder: (ctx, setLocal) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            FoSectionHeader(
+              title: 'Finalizar producción #${p.idProduccion}',
+              color: ForesasColors.verdeOscuro,
+            ),
+            const SizedBox(height: 10),
+
+            // Merma real
+            FoTextField(
+              controller: mermaCtrl,
+              label: 'Merma real (kg)',
+              prefixIcon: Icons.trending_down,
+              suffixText: 'kg',
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,2}')),
+              ],
+            ),
+            const SizedBox(height: 14),
+
+            // Ítems de salida (pueden ser varios productos congelados)
+            Row(
+              children: [
+                const Expanded(
+                  child: FoSectionHeader(title: 'Productos obtenidos'),
+                ),
+                TextButton.icon(
+                  icon: const Icon(Icons.add, size: 16),
+                  label: const Text('Agregar ítem'),
+                  onPressed: () =>
+                      setLocal(() => _itemsSalida.add(_ItemSalida())),
+                ),
+              ],
+            ),
+
+            ..._itemsSalida.asMap().entries.map((entry) {
+              final idx = entry.key;
+              final item = entry.value;
+              return _ItemSalidaForm(
+                key: ValueKey(item),
+                item: item,
+                congelados: _congelados,
+                ubicaciones: _ubicaciones,
+                onRemove: _itemsSalida.length > 1
+                    ? () => setLocal(() => _itemsSalida.removeAt(idx))
+                    : null,
+              );
+            }),
+
+            const SizedBox(height: 16),
+            FoButtonRow(
+              cancelLabel: 'Cancelar',
+              confirmLabel: 'Finalizar y crear lotes',
+              confirmIcon: Icons.check_circle_outline,
+              loading: loading,
+              onCancel: () => setState(() => _modoFinalizar = false),
+              onConfirm: () =>
+                  _finalizar(double.tryParse(mermaCtrl.text.trim()) ?? 0),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildBotones(ProduccionEntity p) {
+    final auth = context.read<AuthProvider>();
+    final canEditar = auth.puede('Producción', 'Editar');
+    final canFinalizar = auth.puede('Producción', 'Finalizar');
+    final canAnular = auth.puede('Producción', 'Anular');
+    final enProceso = p.estado == 'En proceso';
+
+    return Column(
+      children: [
+        if (enProceso) ...[
+          if (canFinalizar)
+            FoFilledButton(
+              label: 'Finalizar producción',
+              icon: Icons.check_circle_outline,
+              backgroundColor: ForesasColors.verdeOscuro,
+              onPressed: () async {
+                await _cargarDatosFinalizar();
+                if (mounted) setState(() => _modoFinalizar = true);
+              },
+            ),
+          if (canFinalizar) const SizedBox(height: 8),
+          if (canEditar)
+            FoOutlinedButton(
+              label: 'Editar datos',
+              icon: Icons.edit_outlined,
+              onPressed: () => setState(() => _modoEditar = true),
+            ),
+          if (canEditar) const SizedBox(height: 8),
+          if (canAnular)
+            FoOutlinedButton(
+              label: 'Anular producción',
+              icon: Icons.cancel_outlined,
+              color: Theme.of(context).colorScheme.error,
+              onPressed: _confirmarAnular,
+            ),
+          const SizedBox(height: 8),
+        ],
+        FoFilledButton(
+          label: 'Cerrar',
+          onPressed: () => Navigator.pop(context),
+        ),
+      ],
+    );
+  }
+
+  Widget _fila(String label, String valor) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 3),
     child: Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: const TextStyle(color: Colors.grey, fontSize: 13)),
-        Text(valor, style: const TextStyle(fontWeight: FontWeight.w600)),
+        Text(
+          label,
+          style: const TextStyle(
+            color: ForesasColors.textoSecundario,
+            fontSize: 13,
+          ),
+        ),
+        Flexible(
+          child: Text(
+            valor,
+            textAlign: TextAlign.end,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+        ),
       ],
     ),
   );
 }
 
-// ─────────────────────────────────────────────────────────────
-// Tab 2: Registrar nueva producción
-// ─────────────────────────────────────────────────────────────
-class _NuevaProduccionTab extends StatefulWidget {
-  const _NuevaProduccionTab();
-
-  @override
-  State<_NuevaProduccionTab> createState() => _NuevaProduccionTabState();
+// ══════════════════════════════════════════════════════════════
+// Modelo de un ítem de salida en el formulario de finalización
+// ══════════════════════════════════════════════════════════════
+class _ItemSalida {
+  int? idProducto;
+  int? idUbicacion;
+  final cantCtrl = TextEditingController();
+  final loteCtrl = TextEditingController();
+  final vencCtrl = TextEditingController();
 }
 
-class _NuevaProduccionTabState extends State<_NuevaProduccionTab> {
-  final _formKey = GlobalKey<FormState>();
-  final _loteCtrl = TextEditingController();
-  final _cantCtrl = TextEditingController();
-  final _obsCtrl = TextEditingController();
+// ══════════════════════════════════════════════════════════════
+// Widget para un ítem de salida (producto congelado obtenido)
+// ══════════════════════════════════════════════════════════════
+class _ItemSalidaForm extends StatefulWidget {
+  final _ItemSalida item;
+  final List<ProductoEntity> congelados;
+  final List<_Ubicacion> ubicaciones;
+  final VoidCallback? onRemove;
+
+  const _ItemSalidaForm({
+    super.key,
+    required this.item,
+    required this.congelados,
+    required this.ubicaciones,
+    this.onRemove,
+  });
 
   @override
-  void dispose() {
-    _loteCtrl.dispose();
-    _cantCtrl.dispose();
-    _obsCtrl.dispose();
-    super.dispose();
-  }
+  State<_ItemSalidaForm> createState() => _ItemSalidaFormState();
+}
 
-  Future<void> _iniciar() async {
-    if (!_formKey.currentState!.validate()) return;
-    final idLote = int.tryParse(_loteCtrl.text.trim());
-    if (idLote == null) {
-      _snack('ID de lote inválido', error: true);
-      return;
-    }
-
-    final ok = await context.read<ProduccionProvider>().iniciar({
-      'id_lote_origen': idLote,
-      'cantidad_a_procesar': double.tryParse(_cantCtrl.text.trim()) ?? 0,
-      'observaciones': _obsCtrl.text.trim().isEmpty
-          ? null
-          : _obsCtrl.text.trim(),
-    });
-    if (!mounted) return;
-    if (ok) {
-      _loteCtrl.clear();
-      _cantCtrl.clear();
-      _obsCtrl.clear();
-      _snack('Producción iniciada correctamente.');
-      context.read<ProduccionProvider>().cargar();
-    } else {
-      _snack(context.read<ProduccionProvider>().error ?? 'Error', error: true);
-    }
-  }
-
-  void _snack(String msg, {bool error = false}) {
-    ScaffoldMessenger.of(context)
-      ..clearSnackBars()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(msg),
-          backgroundColor: error ? Theme.of(context).colorScheme.error : null,
-        ),
-      );
-  }
-
+class _ItemSalidaFormState extends State<_ItemSalidaForm> {
   @override
   Widget build(BuildContext context) {
-    final prodProv = context.watch<ProductoProvider>();
-    // Productos Congelada para el selector de salida
-    final congelados = prodProv.productos
-        .where((p) => p.tipoProducto == 'Congelada' && p.estado)
-        .toList();
-    final prodProv2 = context.watch<ProduccionProvider>();
-    // Producciones en proceso para finalizar
-    final enProceso = prodProv2.producciones
-        .where((p) => p.estado == 'En proceso')
-        .toList();
+    final item = widget.item;
+    final cs = Theme.of(context).colorScheme;
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // ── Iniciar producción ──
-          Text(
-            'Iniciar nueva producción',
-            style: Theme.of(context).textTheme.titleMedium
-                ?.copyWith(fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 12),
-          Form(
-            key: _formKey,
-            child: Column(
-              children: [
-                TextFormField(
-                  controller: _loteCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'ID del lote origen (Fresca)',
-                    prefixIcon: Icon(Icons.inventory),
-                    border: OutlineInputBorder(),
-                  ),
-                  validator: (v) => (v == null || v.trim().isEmpty)
-                      ? 'Ingrese el ID del lote'
-                      : null,
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _cantCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Cantidad a procesar (kg)',
-                    prefixIcon: Icon(Icons.scale),
-                    border: OutlineInputBorder(),
-                    suffixText: 'kg',
-                  ),
-                  validator: (v) {
-                    final d = double.tryParse(v ?? '');
-                    if (d == null || d <= 0) {
-                      return 'Ingrese una cantidad mayor a 0';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _obsCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Observaciones (opcional)',
-                    prefixIcon: Icon(Icons.notes),
-                    border: OutlineInputBorder(),
-                  ),
-                  maxLines: 2,
-                ),
-                const SizedBox(height: 16),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    icon: const Icon(Icons.play_arrow),
-                    label: const Text('Iniciar producción'),
-                    onPressed: prodProv2.loading ? null : _iniciar,
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // ── Finalizar producción en proceso ──
-          if (enProceso.isNotEmpty) ...[
-            const Divider(height: 32),
-            Text(
-              'Finalizar producción en proceso',
-              style: Theme.of(context).textTheme.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            ...enProceso.map(
-              (prod) =>
-                  _FinalizarCard(produccion: prod, congelados: congelados),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────
-// Card para finalizar una producción específica
-// ─────────────────────────────────────────────────────────────
-class _FinalizarCard extends StatefulWidget {
-  final ProduccionEntity produccion;
-  final List<dynamic> congelados;
-  const _FinalizarCard({required this.produccion, required this.congelados});
-
-  @override
-  State<_FinalizarCard> createState() => _FinalizarCardState();
-}
-
-class _FinalizarCardState extends State<_FinalizarCard> {
-  final _mermaCtrl = TextEditingController(text: '0');
-  final _loteResCtrl = TextEditingController();
-  final _cantResCtrl = TextEditingController();
-  final _vencCtrl = TextEditingController();
-  int? _idProdCongelada;
-  int _idUbicacion = 1;
-  bool _expandido = false;
-
-  @override
-  void dispose() {
-    _mermaCtrl.dispose();
-    _loteResCtrl.dispose();
-    _cantResCtrl.dispose();
-    _vencCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _finalizar() async {
-    if (_loteResCtrl.text.trim().isEmpty ||
-        _cantResCtrl.text.trim().isEmpty ||
-        _vencCtrl.text.trim().isEmpty ||
-        _idProdCongelada == null) {
-      _snack('Complete todos los campos de salida', error: true);
-      return;
-    }
-
-    final ok = await context.read<ProduccionProvider>().finalizar(
-      widget.produccion.idProduccion,
-      {
-        'merma': double.tryParse(_mermaCtrl.text.trim()) ?? 0,
-        'obtenidos': [
-          {
-            'id_producto': _idProdCongelada,
-            'cantidad_obtenida': double.tryParse(_cantResCtrl.text.trim()) ?? 0,
-            'numero_lote': _loteResCtrl.text.trim(),
-            'fecha_vencimiento': _vencCtrl.text.trim(),
-            'tipo_empaque': 'Bolsa',
-            'id_ubicacion': _idUbicacion,
-          },
-        ],
-      },
-    );
-    if (!mounted) return;
-    _snack(
-      ok
-          ? 'Producción finalizada y lote creado.'
-          : context.read<ProduccionProvider>().error ?? 'Error',
-      error: !ok,
-    );
-    if (ok) context.read<ProduccionProvider>().cargar();
-  }
-
-  void _snack(String msg, {bool error = false}) {
-    ScaffoldMessenger.of(context)
-      ..clearSnackBars()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(msg),
-          backgroundColor: error ? Theme.of(context).colorScheme.error : null,
-        ),
-      );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final p = widget.produccion;
-
-    return Card(
+    return Container(
       margin: const EdgeInsets.only(bottom: 12),
-      child: ExpansionTile(
-        initiallyExpanded: _expandido,
-        onExpansionChanged: (v) => setState(() => _expandido = v),
-        leading: const Icon(Icons.pending_actions, color: Colors.orange),
-        title: Text('Prod. #${p.idProduccion} — ${p.numeroLote}'),
-        subtitle: Text('${p.cantidadAProcesar} kg en proceso'),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        border: Border.all(color: cs.outlineVariant),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            child: Column(
-              children: [
-                // Merma
-                TextFormField(
-                  controller: _mermaCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Merma (kg)',
-                    prefixIcon: Icon(Icons.trending_down),
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                    suffixText: 'kg',
+          // Cabecera del ítem + botón eliminar
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Ítem ${widget.congelados.isEmpty ? '' : '(congelado)'}',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: ForesasColors.verdeOscuro,
                   ),
                 ),
-                const SizedBox(height: 10),
-                // Producto congelado obtenido
-                DropdownButtonFormField<int>(
-                  initialValue: _idProdCongelada,
-                  decoration: const InputDecoration(
-                    labelText: 'Producto congelado obtenido',
-                    prefixIcon: Icon(Icons.ac_unit),
-                    border: OutlineInputBorder(),
-                    isDense: true,
+              ),
+              if (widget.onRemove != null)
+                IconButton(
+                  icon: Icon(
+                    Icons.remove_circle_outline,
+                    color: cs.error,
+                    size: 20,
                   ),
-                  items: widget.congelados.map((p) {
-                    return DropdownMenuItem<int>(
-                      value: p.idProducto as int,
-                      child: Text('${p.nombreCategoria} ${p.presentacion}'),
-                    );
-                  }).toList(),
-                  onChanged: (v) => setState(() => _idProdCongelada = v),
+                  onPressed: widget.onRemove,
+                  tooltip: 'Eliminar ítem',
                 ),
-                const SizedBox(height: 10),
-                // Cantidad obtenida
-                TextFormField(
-                  controller: _cantResCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Cantidad obtenida (bolsas)',
-                    prefixIcon: Icon(Icons.production_quantity_limits),
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                    suffixText: 'bolsas',
+            ],
+          ),
+          const SizedBox(height: 8),
+
+          // Producto congelado — ancho completo en Column → no hay assert
+          SizedBox(
+            width: double.infinity,
+            child: DropdownButtonFormField<int>(
+              initialValue: item.idProducto,
+              decoration: const InputDecoration(
+                labelText: 'Producto congelado',
+                prefixIcon: Icon(Icons.ac_unit),
+              ),
+              items: widget.congelados
+                  .map(
+                    (p) => DropdownMenuItem<int>(
+                      value: p.idProducto,
+                      child: Text(
+                        '${p.nombreCategoria} ${p.presentacion}',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (v) => setState(() => item.idProducto = v),
+            ),
+          ),
+          const SizedBox(height: 10),
+
+          // Cantidad y número de lote en fila
+          Row(
+            children: [
+              Expanded(
+                child: FoTextField(
+                  controller: item.cantCtrl,
+                  label: 'Cant. obtenida',
+                  suffixText: 'bolsas',
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
                   ),
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(
+                      RegExp(r'^\d+\.?\d{0,2}'),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 10),
-                // Número de lote resultante
-                TextFormField(
-                  controller: _loteResCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Número de lote resultante',
-                    prefixIcon: Icon(Icons.qr_code),
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FoTextField(
+                  controller: item.loteCtrl,
+                  label: 'N.º lote',
+                  prefixIcon: Icons.qr_code,
                 ),
-                const SizedBox(height: 10),
-                // Fecha de vencimiento
-                TextFormField(
-                  controller: _vencCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Fecha vencimiento (YYYY-MM-DD)',
-                    prefixIcon: Icon(Icons.calendar_today),
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+
+          // Fecha vencimiento y ubicación en fila
+          Row(
+            children: [
+              Expanded(
+                child: FoTextField(
+                  controller: item.vencCtrl,
+                  label: 'Vencimiento',
+                  prefixIcon: Icons.calendar_today,
+                  readOnly: true,
                   onTap: () async {
                     final d = await showDatePicker(
                       context: context,
@@ -611,42 +994,308 @@ class _FinalizarCardState extends State<_FinalizarCard> {
                       lastDate: DateTime.now().add(const Duration(days: 730)),
                     );
                     if (d != null) {
-                      _vencCtrl.text = d.toIso8601String().substring(0, 10);
+                      item.vencCtrl.text = d.toIso8601String().substring(0, 10);
                     }
                   },
-                  readOnly: true,
                 ),
-                const SizedBox(height: 10),
-                // Ubicación
-                DropdownButtonFormField<int>(
-                  initialValue: _idUbicacion,
-                  decoration: const InputDecoration(
-                    labelText: 'Ubicación',
-                    prefixIcon: Icon(Icons.place),
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                  items: const [
-                    DropdownMenuItem(value: 1, child: Text('Módulo 315')),
-                    DropdownMenuItem(value: 2, child: Text('Módulo 366')),
+              ),
+              const SizedBox(width: 10),
+              // SizedBox fijo para el dropdown de ubicación dentro de Row
+              SizedBox(
+                width: 150,
+                child: DropdownButtonFormField<int>(
+                  initialValue: item.idUbicacion,
+                  decoration: const InputDecoration(labelText: 'Ubicación'),
+                  items: widget.ubicaciones
+                      .map(
+                        (u) => DropdownMenuItem<int>(
+                          value: u.idUbicacion,
+                          child: Text(
+                            u.nombre,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (v) => setState(() => item.idUbicacion = v),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ══════════════════════════════════════════════════════════════
+// PESTAÑA 2 — Nueva producción (formulario de inicio)
+// ══════════════════════════════════════════════════════════════
+class _NuevaTab extends StatefulWidget {
+  const _NuevaTab();
+
+  @override
+  State<_NuevaTab> createState() => _NuevaTabState();
+}
+
+class _NuevaTabState extends State<_NuevaTab> {
+  final _formKey = GlobalKey<FormState>();
+  final _cantCtrl = TextEditingController();
+  final _obsCtrl = TextEditingController();
+  final _mermaEstCtrl = TextEditingController();
+  final _cantEstCtrl = TextEditingController();
+
+  _LoteFresco? _loteSeleccionado;
+  List<_LoteFresco> _lotesFrescos = [];
+  bool _cargandoLotes = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _cargarLotes();
+  }
+
+  @override
+  void dispose() {
+    _cantCtrl.dispose();
+    _obsCtrl.dispose();
+    _mermaEstCtrl.dispose();
+    _cantEstCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _cargarLotes() async {
+    setState(() => _cargandoLotes = true);
+    try {
+      final raw =
+          await ApiClient.get('/api/catalogos/lotes-frescos') as List<dynamic>;
+      if (mounted) {
+        setState(() {
+          _lotesFrescos = raw
+              .map((e) => _LoteFresco.fromJson(e as Map<String, dynamic>))
+              .toList();
+          _cargandoLotes = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _cargandoLotes = false);
+    }
+  }
+
+  Future<void> _iniciar() async {
+    if (!_formKey.currentState!.validate()) return;
+    if (_loteSeleccionado == null) {
+      _snack('Seleccione un lote origen', error: true);
+      return;
+    }
+
+    final datos = <String, dynamic>{
+      'id_lote_origen': _loteSeleccionado!.idLote,
+      'cantidad_a_procesar': double.tryParse(_cantCtrl.text.trim()) ?? 0,
+      if (_obsCtrl.text.trim().isNotEmpty)
+        'observaciones': _obsCtrl.text.trim(),
+      if (_mermaEstCtrl.text.trim().isNotEmpty)
+        'merma_estimada': double.tryParse(_mermaEstCtrl.text.trim()),
+      if (_cantEstCtrl.text.trim().isNotEmpty)
+        'cantidad_estimada_congelada': double.tryParse(
+          _cantEstCtrl.text.trim(),
+        ),
+    };
+
+    final ok = await context.read<ProduccionProvider>().iniciar(datos);
+    if (!mounted) return;
+    if (ok) {
+      _cantCtrl.clear();
+      _obsCtrl.clear();
+      _mermaEstCtrl.clear();
+      _cantEstCtrl.clear();
+      setState(() => _loteSeleccionado = null);
+      _snack('Producción iniciada correctamente.');
+      context.read<ProduccionProvider>().cargar();
+      await _cargarLotes(); // refrescar lotes disponibles
+    } else {
+      _snack(
+        context.read<ProduccionProvider>().error ?? 'Error al iniciar',
+        error: true,
+      );
+    }
+  }
+
+  void _snack(String msg, {bool error = false}) {
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(msg),
+          backgroundColor: error ? Theme.of(context).colorScheme.error : null,
+        ),
+      );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final procProv = context.watch<ProduccionProvider>();
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Form(
+        key: _formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const FoSectionHeader(
+              title: 'Iniciar nueva producción',
+              trailing: null,
+            ),
+
+            // ── Selector de lote fresco ───────────────────
+            if (_cargandoLotes)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: LinearProgressIndicator(),
+              )
+            else if (_lotesFrescos.isEmpty)
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.errorContainer,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.warning_amber_rounded,
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text(
+                        'Sin lotes frescos transformables disponibles.',
+                        style: TextStyle(fontSize: 13),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.refresh),
+                      tooltip: 'Recargar',
+                      onPressed: _cargarLotes,
+                    ),
                   ],
-                  onChanged: (v) => setState(() => _idUbicacion = v ?? 1),
                 ),
-                const SizedBox(height: 16),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    icon: const Icon(Icons.check_circle_outline),
-                    label: const Text('Finalizar y crear lote'),
-                    onPressed: context.watch<ProduccionProvider>().loading
-                        ? null
-                        : _finalizar,
+              )
+            else
+              // Dropdown en SizedBox.expand → ancho acotado por el padre
+              SizedBox(
+                width: double.infinity,
+                child: DropdownButtonFormField<_LoteFresco>(
+                  initialValue: _loteSeleccionado,
+                  decoration: const InputDecoration(
+                    labelText: 'Lote origen (Fresca, transformable)',
+                    prefixIcon: Icon(Icons.inventory_2_outlined),
+                  ),
+                  items: _lotesFrescos
+                      .map(
+                        (l) => DropdownMenuItem<_LoteFresco>(
+                          value: l,
+                          child: Text(
+                            l.etiqueta,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (v) {
+                    setState(() => _loteSeleccionado = v);
+                    // Pre-rellenar cantidad si está vacía
+                    if (v != null && _cantCtrl.text.trim().isEmpty) {
+                      _cantCtrl.text = v.cantidadDisponible.toStringAsFixed(1);
+                    }
+                  },
+                  validator: (_) =>
+                      _loteSeleccionado == null ? 'Seleccione un lote' : null,
+                ),
+              ),
+            const SizedBox(height: 14),
+
+            // ── Cantidad a procesar ───────────────────────
+            FoTextField(
+              controller: _cantCtrl,
+              label: 'Cantidad a procesar (kg)',
+              prefixIcon: Icons.scale_outlined,
+              suffixText: 'kg',
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,2}')),
+              ],
+              validator: (v) {
+                final d = double.tryParse(v ?? '');
+                if (d == null || d <= 0) return 'Ingrese cantidad mayor a 0';
+                if (_loteSeleccionado != null &&
+                    d > _loteSeleccionado!.cantidadDisponible) {
+                  return 'Supera el stock del lote '
+                      '(${_loteSeleccionado!.cantidadDisponible.toStringAsFixed(1)} kg)';
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 12),
+
+            // ── Estimados (opcionales) en fila ────────────
+            Row(
+              children: [
+                Expanded(
+                  child: FoTextField(
+                    controller: _mermaEstCtrl,
+                    label: 'Merma est. (kg)',
+                    suffixText: 'kg',
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(
+                        RegExp(r'^\d+\.?\d{0,2}'),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: FoTextField(
+                    controller: _cantEstCtrl,
+                    label: 'Est. congelada',
+                    suffixText: 'bol.',
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(
+                        RegExp(r'^\d+\.?\d{0,2}'),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
-          ),
-        ],
+            const SizedBox(height: 12),
+
+            // ── Observaciones ─────────────────────────────
+            FoTextField(
+              controller: _obsCtrl,
+              label: 'Observaciones (opcional)',
+              prefixIcon: Icons.notes_outlined,
+              maxLines: 2,
+            ),
+            const SizedBox(height: 20),
+
+            FoFilledButton(
+              label: 'Iniciar producción',
+              icon: Icons.play_arrow_rounded,
+              loading: procProv.loading,
+              onPressed: _lotesFrescos.isEmpty ? null : _iniciar,
+            ),
+          ],
+        ),
       ),
     );
   }

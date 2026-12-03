@@ -62,8 +62,24 @@ class _UsuariosScreenState extends State<UsuariosScreen>
     final telCtrl = TextEditingController(text: usuario?.telefono ?? '');
     final passCtrl = TextEditingController();
 
-    int idRol = usuario?.idRol ??
-        (prov.roles.isNotEmpty ? prov.roles.first.idRol : 1);
+    final roleItems = prov.roles.isNotEmpty
+        ? prov.roles
+            .map(
+              (rol) => DropdownMenuItem<int>(
+                value: rol.idRol,
+                child: Text(rol.nombreRol),
+              ),
+            )
+            .toList()
+        : const [
+            DropdownMenuItem(value: 1, child: Text('Administrador')),
+            DropdownMenuItem(value: 2, child: Text('Operario')),
+            DropdownMenuItem(value: 3, child: Text('Vendedor')),
+          ];
+    final desiredRoleId = usuario?.idRol ?? roleItems.first.value;
+    int? idRol = roleItems.where((item) => item.value == desiredRoleId).length == 1
+        ? desiredRoleId
+        : null;
 
     showDialog(
       context: context,
@@ -130,25 +146,11 @@ class _UsuariosScreenState extends State<UsuariosScreen>
                       border: OutlineInputBorder(),
                       isDense: true,
                     ),
-                    items: (prov.roles.isNotEmpty
-                            ? prov.roles
-                            : [
-                                const DropdownMenuItem(value: 1, child: Text('Administrador')),
-                                const DropdownMenuItem(value: 2, child: Text('Operario')),
-                                const DropdownMenuItem(value: 3, child: Text('Vendedor')),
-                              ])
-                        .map(
-                          (r) => r is DropdownMenuItem<int>
-                              ? r
-                              : DropdownMenuItem<int>(
-                                  value: (r as dynamic).idRol as int,
-                                  child: Text((r as dynamic).nombreRol.toString()),
-                                ),
-                        )
-                        .toList(),
-                    onChanged: (v) {
-                      if (v != null) setDialogState(() => idRol = v);
-                    },
+                    items: roleItems,
+                    validator: (value) =>
+                        value == null ? 'Selecciona un rol.' : null,
+                    onChanged: (value) =>
+                        setDialogState(() => idRol = value),
                   ),
                   const SizedBox(height: 12),
                   TextFormField(

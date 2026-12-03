@@ -78,7 +78,6 @@ class FresasApp extends StatelessWidget {
           darkTheme: AppTheme.dark(),
           themeMode: tp.mode,
           home: const _AppStart(),
-          routes: {'/': (ctx) => const LoginScreen()},
           // Registrar el callback de 401 -> ir a Login
           builder: (context, child) {
             ApiClient.onUnauthorized = () {

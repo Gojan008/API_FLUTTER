@@ -1,9 +1,12 @@
+// ignore_for_file: use_build_context_synchronously
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/app_theme.dart';
 import '../../domain/entities/producto_entity.dart';
 import '../providers/auth_provider.dart';
 import '../providers/producto_provider.dart';
+import '../widgets/widgets.dart';
 
 class ProductosScreen extends StatefulWidget {
   const ProductosScreen({super.key});
@@ -15,6 +18,7 @@ class ProductosScreen extends StatefulWidget {
 class _ProductosScreenState extends State<ProductosScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tab;
+  final _search = TextEditingController();
 
   @override
   void initState() {
@@ -31,31 +35,105 @@ class _ProductosScreenState extends State<ProductosScreen>
   @override
   void dispose() {
     _tab.dispose();
+    _search.dispose();
     super.dispose();
   }
 
   void _snack(String msg, {bool error = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).clearSnackBars();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(msg),
-        backgroundColor: error ? Theme.of(context).colorScheme.error : null,
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(msg),
+          backgroundColor: error ? Theme.of(context).colorScheme.error : null,
+        ),
+      );
+  }
+
+  void _verDetalle(ProductoEntity p) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('${p.nombreCategoria} — ${p.tipoProducto}'),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 400),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _filaDetalle('Presentación', p.presentacion),
+              _filaDetalle('Unidad de medida', p.unidadMedida),
+              if (p.pesoUnidadKg != null)
+                _filaDetalle('Peso por unidad', '${p.pesoUnidadKg} kg'),
+              _filaDetalle(
+                'Precio compra',
+                '\$${p.precioCompra.toStringAsFixed(0)}',
+              ),
+              _filaDetalle(
+                'Precio venta detal',
+                '\$${p.precioVentaDetal.toStringAsFixed(0)}',
+              ),
+              _filaDetalle(
+                'Precio venta mayorista',
+                '\$${p.precioVentaMayorista.toStringAsFixed(0)}',
+              ),
+              _filaDetalle(
+                'Stock mínimo',
+                '${p.stockMinimo.toStringAsFixed(0)} ${p.unidadMedida}',
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cerrar'),
+          ),
+        ],
       ),
     );
   }
+
+  Widget _filaDetalle(String label, String valor) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 140,
+              child: Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: ForesasColors.textoSecundario,
+                ),
+              ),
+            ),
+            Expanded(
+              child: Text(
+                valor,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
 
   void _dialogoProducto({ProductoEntity? producto}) {
     final formKey = GlobalKey<FormState>();
     final isEdit = producto != null;
     final prov = context.read<ProductoProvider>();
 
-    int idCategoria = producto?.idCategoria ??
+    int idCategoria =
+        producto?.idCategoria ??
         (prov.categorias.isNotEmpty
             ? (prov.categorias.first['id_categoria'] as int)
             : 1);
 
-    // Si viene de producto y no tenemos idCategoria, buscar por nombreCategoria
     if (producto != null && producto.idCategoria == null) {
       final match = prov.categorias.firstWhere(
         (c) => c['nombre_categoria'] == producto.nombreCategoria,
@@ -65,8 +143,8 @@ class _ProductosScreenState extends State<ProductosScreen>
     }
 
     String tipoProd = producto?.tipoProducto ?? 'Fresca';
-    final presCtrl = TextEditingController(text: producto?.presentacion ?? '');
     String unidadMed = producto?.unidadMedida ?? 'kg';
+    final presCtrl = TextEditingController(text: producto?.presentacion ?? '');
     final pesoCtrl = TextEditingController(
       text: producto?.pesoUnidadKg != null ? '${producto!.pesoUnidadKg}' : '',
     );
@@ -74,10 +152,14 @@ class _ProductosScreenState extends State<ProductosScreen>
       text: producto != null ? producto.precioCompra.toStringAsFixed(0) : '0',
     );
     final pDetalCtrl = TextEditingController(
-      text: producto != null ? producto.precioVentaDetal.toStringAsFixed(0) : '0',
+      text: producto != null
+          ? producto.precioVentaDetal.toStringAsFixed(0)
+          : '0',
     );
     final pMayCtrl = TextEditingController(
-      text: producto != null ? producto.precioVentaMayorista.toStringAsFixed(0) : '0',
+      text: producto != null
+          ? producto.precioVentaMayorista.toStringAsFixed(0)
+          : '0',
     );
     final stockMinCtrl = TextEditingController(
       text: producto != null ? producto.stockMinimo.toStringAsFixed(0) : '5',
@@ -88,150 +170,149 @@ class _ProductosScreenState extends State<ProductosScreen>
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
           title: Text(isEdit ? 'Editar producto' : 'Nuevo producto'),
-          content: SingleChildScrollView(
-            child: Form(
-              key: formKey,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  DropdownButtonFormField<int>(
-                    initialValue: idCategoria,
-                    decoration: const InputDecoration(
-                      labelText: 'Categoría *',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                    items: (prov.categorias.isNotEmpty
-                            ? prov.categorias
-                            : [
-                                {'id_categoria': 1, 'nombre_categoria': 'Calibre 1'},
-                                {'id_categoria': 2, 'nombre_categoria': 'Calibre 2'},
-                                {'id_categoria': 3, 'nombre_categoria': 'Calibre 3'},
-                                {'id_categoria': 4, 'nombre_categoria': 'Jumbo'},
-                              ])
-                        .map(
-                          (c) => DropdownMenuItem<int>(
-                            value: c['id_categoria'] as int,
-                            child: Text(c['nombre_categoria'].toString()),
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: SizedBox(
+              width: double.maxFinite,
+              child: SingleChildScrollView(
+                child: Form(
+                  key: formKey,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      FoDropdown<int>(
+                        value: idCategoria,
+                        label: 'Categoría *',
+                        items:
+                            (prov.categorias.isNotEmpty
+                                    ? prov.categorias
+                                    : [
+                                        {
+                                          'id_categoria': 1,
+                                          'nombre_categoria': 'Calibre 1',
+                                        },
+                                        {
+                                          'id_categoria': 2,
+                                          'nombre_categoria': 'Calibre 2',
+                                        },
+                                        {
+                                          'id_categoria': 3,
+                                          'nombre_categoria': 'Calibre 3',
+                                        },
+                                        {
+                                          'id_categoria': 4,
+                                          'nombre_categoria': 'Jumbo',
+                                        },
+                                      ])
+                                .map(
+                                  (c) => DropdownMenuItem<int>(
+                                    value: c['id_categoria'] as int,
+                                    child: Text(
+                                      c['nombre_categoria'].toString(),
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                        onChanged: (v) {
+                          if (v != null) setDialogState(() => idCategoria = v);
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      FoDropdown<String>(
+                        value: tipoProd,
+                        label: 'Tipo de producto *',
+                        items: const [
+                          DropdownMenuItem(
+                            value: 'Fresca',
+                            child: Text('Fresca'),
                           ),
-                        )
-                        .toList(),
-                    onChanged: (v) {
-                      if (v != null) setDialogState(() => idCategoria = v);
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    initialValue: tipoProd,
-                    decoration: const InputDecoration(
-                      labelText: 'Tipo de producto *',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                    items: const [
-                      DropdownMenuItem(value: 'Fresca', child: Text('Fresca')),
-                      DropdownMenuItem(value: 'Congelada', child: Text('Congelada')),
+                          DropdownMenuItem(
+                            value: 'Congelada',
+                            child: Text('Congelada'),
+                          ),
+                        ],
+                        onChanged: (v) {
+                          if (v != null) setDialogState(() => tipoProd = v);
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      FoTextField(
+                        controller: presCtrl,
+                        label: 'Presentación * (ej. Granel, Bolsa 1 kg)',
+                        validator: (v) => (v == null || v.trim().isEmpty)
+                            ? 'Presentación obligatoria'
+                            : null,
+                      ),
+                      const SizedBox(height: 12),
+                      FoDropdown<String>(
+                        value: unidadMed,
+                        label: 'Unidad de medida *',
+                        items: const [
+                          DropdownMenuItem(value: 'kg', child: Text('kg')),
+                          DropdownMenuItem(
+                            value: 'bolsa',
+                            child: Text('bolsa'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'bandeja',
+                            child: Text('bandeja'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'unidad',
+                            child: Text('unidad'),
+                          ),
+                        ],
+                        onChanged: (v) {
+                          if (v != null) setDialogState(() => unidadMed = v);
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      FoTextField(
+                        controller: pesoCtrl,
+                        label: 'Peso por unidad en kg (opcional)',
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      FoTextField(
+                        controller: pCompraCtrl,
+                        label: 'Precio de compra *',
+                        keyboardType: TextInputType.number,
+                        validator: (v) => double.tryParse(v ?? '') == null
+                            ? 'Ingrese un valor numérico'
+                            : null,
+                      ),
+                      const SizedBox(height: 12),
+                      FoTextField(
+                        controller: pDetalCtrl,
+                        label: 'Precio venta detal *',
+                        keyboardType: TextInputType.number,
+                        validator: (v) => double.tryParse(v ?? '') == null
+                            ? 'Ingrese un valor numérico'
+                            : null,
+                      ),
+                      const SizedBox(height: 12),
+                      FoTextField(
+                        controller: pMayCtrl,
+                        label: 'Precio venta mayorista *',
+                        keyboardType: TextInputType.number,
+                        validator: (v) => double.tryParse(v ?? '') == null
+                            ? 'Ingrese un valor numérico'
+                            : null,
+                      ),
+                      const SizedBox(height: 12),
+                      FoTextField(
+                        controller: stockMinCtrl,
+                        label: 'Stock mínimo *',
+                        keyboardType: TextInputType.number,
+                        validator: (v) => double.tryParse(v ?? '') == null
+                            ? 'Ingrese un valor numérico'
+                            : null,
+                      ),
                     ],
-                    onChanged: (v) {
-                      if (v != null) setDialogState(() => tipoProd = v);
-                    },
                   ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: presCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Presentación * (ej. Granel, Bolsa 1 kg)',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                    validator: (v) => (v == null || v.trim().isEmpty)
-                        ? 'Presentación obligatoria'
-                        : null,
-                  ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    initialValue: unidadMed,
-                    decoration: const InputDecoration(
-                      labelText: 'Unidad de medida *',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                    items: const [
-                      DropdownMenuItem(value: 'kg', child: Text('kg')),
-                      DropdownMenuItem(value: 'bolsa', child: Text('bolsa')),
-                      DropdownMenuItem(value: 'bandeja', child: Text('bandeja')),
-                      DropdownMenuItem(value: 'unidad', child: Text('unidad')),
-                    ],
-                    onChanged: (v) {
-                      if (v != null) setDialogState(() => unidadMed = v);
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: pesoCtrl,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(
-                      labelText: 'Peso por unidad en kg (opcional)',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: pCompraCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Precio de compra *',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                      prefixText: '\$ ',
-                    ),
-                    validator: (v) => (double.tryParse(v ?? '') == null)
-                        ? 'Ingrese un valor numérico'
-                        : null,
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: pDetalCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Precio venta detal *',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                      prefixText: '\$ ',
-                    ),
-                    validator: (v) => (double.tryParse(v ?? '') == null)
-                        ? 'Ingrese un valor numérico'
-                        : null,
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: pMayCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Precio venta mayorista *',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                      prefixText: '\$ ',
-                    ),
-                    validator: (v) => (double.tryParse(v ?? '') == null)
-                        ? 'Ingrese un valor numérico'
-                        : null,
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: stockMinCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Stock mínimo *',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                    validator: (v) => (double.tryParse(v ?? '') == null)
-                        ? 'Ingrese un valor numérico'
-                        : null,
-                  ),
-                ],
+                ),
               ),
             ),
           ),
@@ -241,6 +322,9 @@ class _ProductosScreenState extends State<ProductosScreen>
               child: const Text('Cancelar'),
             ),
             FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: ForesasColors.verdeOscuro,
+              ),
               onPressed: () async {
                 if (!formKey.currentState!.validate()) return;
                 final nav = Navigator.of(ctx);
@@ -250,12 +334,12 @@ class _ProductosScreenState extends State<ProductosScreen>
                 final pMay = double.parse(pMayCtrl.text.trim());
                 final sMin = double.parse(stockMinCtrl.text.trim());
 
-                final datos = {
+                final datos = <String, dynamic>{
                   'id_categoria': idCategoria,
                   'tipo_producto': tipoProd,
                   'presentacion': presCtrl.text.trim(),
                   'unidad_medida': unidadMed,
-                  'peso_unidad_kg': ?peso,
+                  'peso_unidad_kg': peso,
                   'precio_compra': pCompra,
                   'precio_venta_detal': pDetal,
                   'precio_venta_mayorista': pMay,
@@ -272,9 +356,11 @@ class _ProductosScreenState extends State<ProductosScreen>
                 if (!mounted) return;
                 if (ok) {
                   nav.pop();
-                  _snack(isEdit
-                      ? 'Producto actualizado con éxito.'
-                      : 'Producto registrado con éxito.');
+                  _snack(
+                    isEdit
+                        ? 'Producto actualizado con éxito.'
+                        : 'Producto registrado con éxito.',
+                  );
                 } else {
                   _snack(prov.error ?? 'Error en la operación.', error: true);
                 }
@@ -291,7 +377,7 @@ class _ProductosScreenState extends State<ProductosScreen>
     final prov = context.read<ProductoProvider>();
     final nuevo = !p.estado;
     final accion = nuevo ? 'activar' : 'inactivar';
-    final confirma = await showDialog<bool>(
+    final ok2 = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('${nuevo ? 'Activar' : 'Inactivar'} producto'),
@@ -303,22 +389,24 @@ class _ProductosScreenState extends State<ProductosScreen>
           ),
           FilledButton(
             onPressed: () => Navigator.of(ctx).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: ForesasColors.verdeOscuro,
+            ),
             child: Text(nuevo ? 'Activar' : 'Inactivar'),
           ),
         ],
       ),
     );
-
-    if (confirma != true) return;
+    if (ok2 != true) return;
     if (!mounted) return;
-
     final ok = await prov.cambiarEstado(p.idProducto, nuevo);
     if (!mounted) return;
-    if (ok) {
-      _snack('Producto ${nuevo ? 'activado' : 'inactivado'} correctamente.');
-    } else {
-      _snack(prov.error ?? 'Error al cambiar estado.', error: true);
-    }
+    _snack(
+      ok
+          ? 'Producto ${nuevo ? 'activado' : 'inactivado'}.'
+          : prov.error ?? 'Error al cambiar estado.',
+      error: !ok,
+    );
   }
 
   @override
@@ -334,7 +422,9 @@ class _ProductosScreenState extends State<ProductosScreen>
     return Scaffold(
       floatingActionButton: puedeRegistrar
           ? FloatingActionButton.extended(
-              onPressed: () => _dialogoProducto(),
+              backgroundColor: ForesasColors.verdeOscuro,
+              foregroundColor: Colors.white,
+              onPressed: _dialogoProducto,
               icon: const Icon(Icons.add_box_outlined),
               label: const Text('Nuevo producto'),
             )
@@ -343,6 +433,9 @@ class _ProductosScreenState extends State<ProductosScreen>
         children: [
           TabBar(
             controller: _tab,
+            indicatorColor: ForesasColors.verdeOscuro,
+            labelColor: ForesasColors.verdeOscuro,
+            unselectedLabelColor: ForesasColors.textoSecundario,
             tabs: const [
               Tab(text: 'Catálogo'),
               Tab(text: 'Stock'),
@@ -353,130 +446,212 @@ class _ProductosScreenState extends State<ProductosScreen>
               controller: _tab,
               children: [
                 // ── Catálogo ──
-                prov.loading
-                    ? const Center(child: CircularProgressIndicator())
-                    : prov.productos.isEmpty
-                        ? const Center(child: Text('No hay productos registrados.'))
-                        : ListView.builder(
-                            itemCount: prov.productos.length,
-                            padding: const EdgeInsets.only(bottom: 80),
-                            itemBuilder: (_, i) {
-                              final p = prov.productos[i];
-                              return Card(
-                                margin: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 4,
-                                ),
-                                child: ListTile(
-                                  leading: CircleAvatar(
-                                    backgroundColor: p.estado
-                                        ? cs.primaryContainer
-                                        : cs.surfaceContainerHighest,
-                                    child: Text(
-                                      p.tipoProducto == 'Fresca' ? 'F' : 'C',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        color: p.estado
-                                            ? cs.onPrimaryContainer
-                                            : cs.outline,
-                                      ),
-                                    ),
-                                  ),
-                                  title: Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
+                Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
+                      child: FoSearchBar(
+                        controller: _search,
+                        hint: 'Buscar por categoría o presentación…',
+                        onChanged: (v) => context
+                            .read<ProductoProvider>()
+                            .cargarProductos(busqueda: v),
+                        onClear: () {
+                          _search.clear();
+                          context.read<ProductoProvider>().cargarProductos();
+                        },
+                      ),
+                    ),
+                    Expanded(
+                      child: prov.loading
+                          ? const FoLoadingState(label: 'Cargando productos…')
+                          : prov.productos.isEmpty
+                              ? const FoEmptyState(
+                                  icon: Icons.inventory_2_outlined,
+                                  title: 'Sin productos',
+                                  subtitle: 'No hay productos registrados.',
+                                )
+                              : ListView.builder(
+                                  padding:
+                                      const EdgeInsets.fromLTRB(12, 4, 12, 80),
+                                  itemCount: prov.productos.length,
+                                  itemBuilder: (_, i) {
+                                    final p = prov.productos[i];
+                                    return Card(
+                                      child: ListTile(
+                                        onTap: () => _verDetalle(p),
+                                        contentPadding:
+                                            const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 6,
+                                        ),
+                                        leading: Container(
+                                          width: 40,
+                                          height: 40,
+                                          decoration: BoxDecoration(
+                                            color: p.estado
+                                                ? ForesasColors
+                                                    .verdeOscuroContainer
+                                                : cs.surfaceContainerHighest,
+                                            borderRadius:
+                                                BorderRadius.circular(10),
+                                          ),
+                                          child: Center(
+                                            child: Text(
+                                              p.tipoProducto == 'Fresca'
+                                                  ? 'F'
+                                                  : 'C',
+                                              style: TextStyle(
+                                                fontWeight: FontWeight.w700,
+                                                color: p.estado
+                                                    ? ForesasColors.verdeOscuro
+                                                    : cs.outline,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        title: Text(
                                           '${p.nombreCategoria} — ${p.tipoProducto}',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            color: p.estado ? null : cs.outline,
-                                          ),
-                                        ),
-                                      ),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 8,
-                                          vertical: 2,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: p.estado
-                                              ? Colors.green.withValues(alpha: 0.15)
-                                              : Colors.grey.withValues(alpha: 0.2),
-                                          borderRadius: BorderRadius.circular(12),
-                                        ),
-                                        child: Text(
-                                          p.estado ? 'Activo' : 'Inactivo',
-                                          style: TextStyle(
-                                            fontSize: 11,
                                             fontWeight: FontWeight.w600,
-                                            color: p.estado ? Colors.green : Colors.grey,
+                                            color: p.estado
+                                                ? null
+                                                : ForesasColors.textoSecundario,
                                           ),
                                         ),
+                                        subtitle: Padding(
+                                          padding:
+                                              const EdgeInsets.only(top: 3),
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                '${p.presentacion} · ${p.unidadMedida} · Stock mín: ${p.stockMinimo.toStringAsFixed(0)}',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  fontSize: 12,
+                                                ),
+                                              ),
+                                              Text(
+                                                'Detal: \$${p.precioVentaDetal.toStringAsFixed(0)}'
+                                                ' | May: \$${p.precioVentaMayorista.toStringAsFixed(0)}'
+                                                ' | Compra: \$${p.precioCompra.toStringAsFixed(0)}',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  fontSize: 11,
+                                                  color: ForesasColors
+                                                      .textoSecundario,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        isThreeLine: true,
+                                        trailing: (puedeEditar ||
+                                                puedeCambiarEstado)
+                                            ? Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  if (puedeEditar)
+                                                    IconButton(
+                                                      constraints:
+                                                          const BoxConstraints(
+                                                        minWidth: 36,
+                                                        minHeight: 36,
+                                                      ),
+                                                      padding: EdgeInsets.zero,
+                                                      visualDensity:
+                                                          VisualDensity.compact,
+                                                      icon: const Icon(
+                                                        Icons.edit_outlined,
+                                                        size: 20,
+                                                      ),
+                                                      tooltip: 'Editar',
+                                                      onPressed: () =>
+                                                          _dialogoProducto(
+                                                        producto: p,
+                                                      ),
+                                                    ),
+                                                  if (puedeCambiarEstado)
+                                                    IconButton(
+                                                      constraints:
+                                                          const BoxConstraints(
+                                                        minWidth: 36,
+                                                        minHeight: 36,
+                                                      ),
+                                                      padding: EdgeInsets.zero,
+                                                      visualDensity:
+                                                          VisualDensity.compact,
+                                                      icon: Icon(
+                                                        p.estado
+                                                            ? Icons.block
+                                                            : Icons
+                                                                .check_circle_outline,
+                                                        color: p.estado
+                                                            ? Colors.orange
+                                                            : ForesasColors
+                                                                .verdeNatural,
+                                                        size: 20,
+                                                      ),
+                                                      tooltip: p.estado
+                                                          ? 'Inactivar'
+                                                          : 'Activar',
+                                                      onPressed: () =>
+                                                          _toggleEstado(p),
+                                                    ),
+                                                ],
+                                              )
+                                            : null,
                                       ),
-                                    ],
-                                  ),
-                                  subtitle: Padding(
-                                    padding: const EdgeInsets.only(top: 4),
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text('${p.presentacion} · Unidad: ${p.unidadMedida} · Stock mín: ${p.stockMinimo.toStringAsFixed(0)}'),
-                                        Text(
-                                          'Detal: \$${p.precioVentaDetal.toStringAsFixed(0)} | Mayorista: \$${p.precioVentaMayorista.toStringAsFixed(0)} | Compra: \$${p.precioCompra.toStringAsFixed(0)}',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            color: cs.onSurfaceVariant,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  trailing: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      if (puedeEditar)
-                                        IconButton(
-                                          icon: const Icon(Icons.edit_outlined),
-                                          tooltip: 'Editar producto',
-                                          onPressed: () => _dialogoProducto(producto: p),
-                                        ),
-                                      if (puedeCambiarEstado)
-                                        IconButton(
-                                          icon: Icon(
-                                            p.estado ? Icons.block : Icons.check_circle_outline,
-                                            color: p.estado ? Colors.orange : Colors.green,
-                                          ),
-                                          tooltip: p.estado ? 'Inactivar' : 'Activar',
-                                          onPressed: () => _toggleEstado(p),
-                                        ),
-                                    ],
-                                  ),
+                                    );
+                                  },
                                 ),
-                              );
-                            },
-                          ),
+                    ),
+                  ],
+                ),
 
-                // ── Stock (Intacto según requisito) ──
+                // ── Stock ──
                 prov.loading
-                    ? const Center(child: CircularProgressIndicator())
+                    ? const FoLoadingState(label: 'Cargando stock…')
                     : prov.stockList.isEmpty
-                        ? const Center(child: Text('No hay registros de stock.'))
+                        ? const FoEmptyState(
+                            icon: Icons.inventory_outlined,
+                            title: 'Sin stock',
+                            subtitle: 'No hay registros de stock disponibles.',
+                          )
                         : ListView.builder(
+                            padding: const EdgeInsets.fromLTRB(12, 8, 12, 20),
                             itemCount: prov.stockList.length,
-                            padding: const EdgeInsets.only(bottom: 20),
                             itemBuilder: (_, i) {
                               final s = prov.stockList[i];
                               return Card(
-                                margin: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 4,
-                                ),
                                 child: ListTile(
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 6,
+                                  ),
                                   title: Text(
                                     '${s.nombreCategoria} — ${s.tipoProducto}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
                                   subtitle: Text(
-                                    '${s.presentacion} · Vencido: ${s.stockVencido.toStringAsFixed(1)} ${s.unidadMedida}',
+                                    '${s.presentacion} · Vencido: '
+                                    '${s.stockVencido.toStringAsFixed(1)} ${s.unidadMedida}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: ForesasColors.textoSecundario,
+                                    ),
                                   ),
                                   trailing: Column(
                                     mainAxisAlignment: MainAxisAlignment.center,
@@ -485,8 +660,12 @@ class _ProductosScreenState extends State<ProductosScreen>
                                       Text(
                                         '${s.stockVendible.toStringAsFixed(1)} ${s.unidadMedida}',
                                         style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          color: s.stockBajo ? cs.error : null,
+                                          fontWeight: FontWeight.w700,
+                                          color: s.stockBajo
+                                              ? Theme.of(context)
+                                                  .colorScheme
+                                                  .error
+                                              : ForesasColors.verdeOscuro,
                                         ),
                                       ),
                                       if (s.stockBajo)
@@ -494,7 +673,9 @@ class _ProductosScreenState extends State<ProductosScreen>
                                           'Stock bajo',
                                           style: TextStyle(
                                             fontSize: 11,
-                                            color: cs.error,
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .error,
                                           ),
                                         ),
                                     ],

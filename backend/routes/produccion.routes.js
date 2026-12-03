@@ -31,6 +31,15 @@ router.post('/',
   }
 );
 
+// Editar datos mientras está "En proceso" (observaciones, merma_estimada, cantidad_estimada_congelada)
+router.patch('/:id',
+  autenticar, autorizar(A, 'Editar'),
+  async (req, res) => {
+    try { res.json(await svc.editar(req.params.id, req.body)); }
+    catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+  }
+);
+
 router.patch('/:id/finalizar',
   autenticar, autorizar(A, 'Finalizar'),
   async (req, res) => {

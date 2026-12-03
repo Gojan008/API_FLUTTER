@@ -1,8 +1,9 @@
 class DetalleProduccionEntity {
   final int idDetalleProduccion;
+  final int idProduccion;
   final int idProducto;
   final double cantidadObtenida;
-  final String unidadMedida;
+  final String unidadMedida; // 'bolsa' o 'kg'
   final String presentacion;
   final String tipoProducto;
   final String nombreCategoria;
@@ -11,6 +12,7 @@ class DetalleProduccionEntity {
 
   const DetalleProduccionEntity({
     required this.idDetalleProduccion,
+    required this.idProduccion,
     required this.idProducto,
     required this.cantidadObtenida,
     required this.unidadMedida,
@@ -28,11 +30,13 @@ class ProduccionEntity {
   final DateTime fechaProduccion;
   final double cantidadAProcesar;
   final double? merma;
-  final String estado;           // En proceso | Finalizada | Anulada
+  final double? mermaEstimada;
+  final double? cantidadEstimadaCongelada;
+  final String estado; // En proceso | Finalizada | Anulada
   final DateTime? fechaFinalizacion;
   final String? observaciones;
   final String numeroLote;
-  final double stockLoteOrigen;
+  final double stockLoteOrigen; // solo viene en detalle (findById)
   final String usuario;
   final List<DetalleProduccionEntity> detalle;
 
@@ -42,11 +46,13 @@ class ProduccionEntity {
     required this.fechaProduccion,
     required this.cantidadAProcesar,
     this.merma,
+    this.mermaEstimada,
+    this.cantidadEstimadaCongelada,
     required this.estado,
     this.fechaFinalizacion,
     this.observaciones,
     required this.numeroLote,
-    required this.stockLoteOrigen,
+    this.stockLoteOrigen = 0,
     required this.usuario,
     this.detalle = const [],
   });

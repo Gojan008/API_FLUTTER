@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/app_theme.dart';
 import '../providers/dashboard_provider.dart';
+import '../widgets/widgets.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -22,24 +24,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   Widget build(BuildContext context) {
     final prov = context.watch<DashboardProvider>();
-    final cs = Theme.of(context).colorScheme;
     final r = prov.resumen;
 
-    if (prov.loading) return const Center(child: CircularProgressIndicator());
+    if (prov.loading) return const FoLoadingState(label: 'Cargando dashboard…');
+
     if (r == null) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(prov.error ?? 'Sin datos'),
-            const SizedBox(height: 12),
-            FilledButton(
-              onPressed: () =>
-                  context.read<DashboardProvider>().cargarResumen(),
-              child: const Text('Reintentar'),
-            ),
-          ],
-        ),
+      return FoEmptyState(
+        icon: Icons.bar_chart_outlined,
+        title: 'Sin datos',
+        subtitle: prov.error ?? 'No se pudo cargar el resumen.',
+        actionLabel: 'Reintentar',
+        onAction: () => context.read<DashboardProvider>().cargarResumen(),
       );
     }
 
@@ -48,205 +43,285 @@ class _DashboardScreenState extends State<DashboardScreen> {
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          // ── Resumen del día ──
-          _SectionTitle(title: 'Hoy'),
-          Row(
-            children: [
-              Expanded(
-                child: _StatCard(
-                  label: 'Ventas del día',
-                  value: r.ventasDia.cantidad.toString(),
-                  sub: '\$${r.ventasDia.importe.toStringAsFixed(0)}',
-                  icon: Icons.today,
-                  color: cs.primaryContainer,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _StatCard(
-                  label: 'Ventas del mes',
-                  value: r.ventasMes.cantidad.toString(),
-                  sub: '\$${r.ventasMes.importe.toStringAsFixed(0)}',
-                  icon: Icons.calendar_month,
-                  color: cs.secondaryContainer,
-                ),
-              ),
-            ],
+          // ── Hoy ──────────────────────────────────────────
+          const FoSectionHeader(title: 'Hoy'),
+          // Wrap → 2 col en wide, 1 col en estrecho
+          LayoutBuilder(
+            builder: (ctx, bc) {
+              final wide = bc.maxWidth >= 500;
+              if (wide) {
+                return Row(
+                  children: [
+                    Expanded(
+                      child: FoStatCard(
+                        label: 'Ventas del día',
+                        value: r.ventasDia.cantidad.toString(),
+                        sub: '\$${r.ventasDia.importe.toStringAsFixed(0)}',
+                        icon: Icons.today,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: FoStatCard(
+                        label: 'Ventas del mes',
+                        value: r.ventasMes.cantidad.toString(),
+                        sub: '\$${r.ventasMes.importe.toStringAsFixed(0)}',
+                        icon: Icons.calendar_month,
+                        iconColor: ForesasColors.verdeNatural,
+                        iconBg: const Color(0xFFD6EDDA),
+                      ),
+                    ),
+                  ],
+                );
+              }
+              return Column(
+                children: [
+                  FoStatCard(
+                    label: 'Ventas del día',
+                    value: r.ventasDia.cantidad.toString(),
+                    sub: '\$${r.ventasDia.importe.toStringAsFixed(0)}',
+                    icon: Icons.today,
+                  ),
+                  const SizedBox(height: 10),
+                  FoStatCard(
+                    label: 'Ventas del mes',
+                    value: r.ventasMes.cantidad.toString(),
+                    sub: '\$${r.ventasMes.importe.toStringAsFixed(0)}',
+                    icon: Icons.calendar_month,
+                    iconColor: ForesasColors.verdeNatural,
+                    iconBg: const Color(0xFFD6EDDA),
+                  ),
+                ],
+              );
+            },
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
 
-          // ── Ingresos vs Costos ──
-          _SectionTitle(title: 'Mes en curso'),
-          Row(
-            children: [
-              Expanded(
-                child: _StatCard(
-                  label: 'Ingresos',
-                  value: '\$${r.ingresosMes.toStringAsFixed(0)}',
-                  icon: Icons.trending_up,
-                  color: cs.tertiaryContainer,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _StatCard(
-                  label: 'Costos',
-                  value: '\$${r.costosMes.toStringAsFixed(0)}',
-                  icon: Icons.trending_down,
-                  color: cs.errorContainer,
-                ),
-              ),
-            ],
+          // ── Mes en curso ─────────────────────────────────
+          const FoSectionHeader(title: 'Mes en curso'),
+          LayoutBuilder(
+            builder: (ctx, bc) {
+              final wide = bc.maxWidth >= 500;
+              if (wide) {
+                return Row(
+                  children: [
+                    Expanded(
+                      child: FoStatCard(
+                        label: 'Ingresos',
+                        value: '\$${r.ingresosMes.toStringAsFixed(0)}',
+                        icon: Icons.trending_up,
+                        iconColor: ForesasColors.verdeNatural,
+                        iconBg: const Color(0xFFD6EDDA),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: FoStatCard(
+                        label: 'Costos',
+                        value: '\$${r.costosMes.toStringAsFixed(0)}',
+                        icon: Icons.trending_down,
+                        iconColor: ForesasColors.rosaFresa,
+                        iconBg: ForesasColors.rosaFresaContainer,
+                      ),
+                    ),
+                  ],
+                );
+              }
+              return Column(
+                children: [
+                  FoStatCard(
+                    label: 'Ingresos',
+                    value: '\$${r.ingresosMes.toStringAsFixed(0)}',
+                    icon: Icons.trending_up,
+                    iconColor: ForesasColors.verdeNatural,
+                    iconBg: const Color(0xFFD6EDDA),
+                  ),
+                  const SizedBox(height: 10),
+                  FoStatCard(
+                    label: 'Costos',
+                    value: '\$${r.costosMes.toStringAsFixed(0)}',
+                    icon: Icons.trending_down,
+                    iconColor: ForesasColors.rosaFresa,
+                    iconBg: ForesasColors.rosaFresaContainer,
+                  ),
+                ],
+              );
+            },
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
+
+          // Utilidad
           Card(
             child: ListTile(
-              leading: Icon(
-                r.utilidadMes >= 0
-                    ? Icons.thumb_up_outlined
-                    : Icons.thumb_down_outlined,
-                color: r.utilidadMes >= 0 ? Colors.green : cs.error,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 8,
+              ),
+              leading: Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: r.utilidadMes >= 0
+                      ? ForesasColors.verdeOscuroContainer
+                      : const Color(0xFFFFDAD6),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(
+                  r.utilidadMes >= 0
+                      ? Icons.thumb_up_outlined
+                      : Icons.thumb_down_outlined,
+                  color: r.utilidadMes >= 0
+                      ? ForesasColors.verdeOscuro
+                      : const Color(0xFFBA1A1A),
+                  size: 22,
+                ),
               ),
               title: Text(
                 'Utilidad: \$${r.utilidadMes.toStringAsFixed(0)}',
                 style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: r.utilidadMes >= 0 ? Colors.green : cs.error,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 16,
+                  color: r.utilidadMes >= 0
+                      ? ForesasColors.verdeOscuro
+                      : const Color(0xFFBA1A1A),
                 ),
               ),
             ),
           ),
           const SizedBox(height: 16),
 
-          // ── Top 5 ──
+          // ── Top 5 ────────────────────────────────────────
           if (r.top5Productos.isNotEmpty) ...[
-            _SectionTitle(title: 'Top 5 productos del mes'),
-            ...r.top5Productos.map(
-              (p) => ListTile(
-                dense: true,
-                leading: CircleAvatar(
-                  backgroundColor: cs.primaryContainer,
-                  child: Text(
-                    '${r.top5Productos.indexOf(p) + 1}',
-                    style: TextStyle(color: cs.onPrimaryContainer),
+            const FoSectionHeader(title: 'Top 5 productos del mes'),
+            ...r.top5Productos.asMap().entries.map((e) {
+              final p = e.value;
+              return Card(
+                child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 4,
+                  ),
+                  leading: Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: ForesasColors.verdeOscuroContainer,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Center(
+                      child: Text(
+                        '${e.key + 1}',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: ForesasColors.verdeOscuro,
+                        ),
+                      ),
+                    ),
+                  ),
+                  title: Text('${p.nombreCategoria} ${p.tipoProducto}'),
+                  subtitle: Text(
+                    p.presentacion,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: ForesasColors.textoSecundario,
+                    ),
+                  ),
+                  trailing: Text(
+                    '${p.cantidadVendida.toStringAsFixed(1)} ${p.unidadMedida}',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                 ),
-                title: Text('${p.nombreCategoria} ${p.tipoProducto}'),
-                subtitle: Text(p.presentacion),
-                trailing: Text(
-                  '${p.cantidadVendida.toStringAsFixed(1)} ${p.unidadMedida}',
-                  style: const TextStyle(fontWeight: FontWeight.bold),
-                ),
-              ),
-            ),
+              );
+            }),
             const SizedBox(height: 16),
           ],
 
-          // ── Alertas ──
+          // ── Alertas stock bajo ────────────────────────────
           if (r.alertasStockBajo.isNotEmpty) ...[
-            _SectionTitle(title: 'Alertas de stock bajo', color: cs.error),
+            FoSectionHeader(
+              title: 'Alertas de stock bajo',
+              color: Theme.of(context).colorScheme.error,
+            ),
             ...r.alertasStockBajo.map(
-              (a) => ListTile(
-                dense: true,
-                leading: Icon(Icons.warning_amber, color: cs.error),
-                title: Text('${a.nombreCategoria} ${a.tipoProducto}'),
-                subtitle: Text(
-                  'Stock: ${a.stockVendible} / mínimo: ${a.stockMinimo}',
+              (a) => Card(
+                child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 4,
+                  ),
+                  leading: Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFDAD6),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Icon(
+                      Icons.warning_amber,
+                      color: Color(0xFFBA1A1A),
+                      size: 20,
+                    ),
+                  ),
+                  title: Text('${a.nombreCategoria} ${a.tipoProducto}'),
+                  subtitle: Text(
+                    'Stock: ${a.stockVendible} / mínimo: ${a.stockMinimo}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: ForesasColors.textoSecundario,
+                    ),
+                  ),
                 ),
               ),
             ),
             const SizedBox(height: 16),
           ],
 
+          // ── Lotes próximos a vencer ───────────────────────
           if (r.alertasVencimiento.isNotEmpty) ...[
-            _SectionTitle(
+            const FoSectionHeader(
               title: 'Lotes próximos a vencer',
-              color: Colors.orange,
+              color: Color(0xFF8B4F00),
             ),
             ...r.alertasVencimiento.map(
-              (a) => ListTile(
-                dense: true,
-                leading: const Icon(Icons.access_time, color: Colors.orange),
-                title: Text(a.numeroLote),
-                subtitle: Text(
-                  '${a.nombreCategoria} ${a.tipoProducto} · ${a.nombreUbicacion}',
-                ),
-                trailing: Text(
-                  '${a.diasRestantes} día(s)',
-                  style: const TextStyle(
-                    color: Colors.orange,
-                    fontWeight: FontWeight.bold,
+              (a) => Card(
+                child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 4,
+                  ),
+                  leading: Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFE0B2),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Icon(
+                      Icons.access_time,
+                      color: Color(0xFF8B4F00),
+                      size: 20,
+                    ),
+                  ),
+                  title: Text(a.numeroLote),
+                  subtitle: Text(
+                    '${a.nombreCategoria} ${a.tipoProducto} · ${a.nombreUbicacion}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: ForesasColors.textoSecundario,
+                    ),
+                  ),
+                  trailing: Text(
+                    '${a.diasRestantes} día(s)',
+                    style: const TextStyle(
+                      color: Color(0xFF8B4F00),
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ),
             ),
           ],
         ],
-      ),
-    );
-  }
-}
-
-class _SectionTitle extends StatelessWidget {
-  final String title;
-  final Color? color;
-  const _SectionTitle({required this.title, this.color});
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Text(
-      title,
-      style: Theme.of(context).textTheme.titleMedium
-          ?.copyWith(fontWeight: FontWeight.bold, color: color),
-    ),
-  );
-}
-
-class _StatCard extends StatelessWidget {
-  final String label;
-  final String value;
-  final String? sub;
-  final IconData icon;
-  final Color color;
-
-  const _StatCard({
-    required this.label,
-    required this.value,
-    this.sub,
-    required this.icon,
-    required this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      color: color,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            Icon(icon, size: 32),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(label, style: const TextStyle(fontSize: 12)),
-                  Text(
-                    value,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 20,
-                    ),
-                  ),
-                  if (sub != null)
-                    Text(sub!, style: const TextStyle(fontSize: 12)),
-                ],
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

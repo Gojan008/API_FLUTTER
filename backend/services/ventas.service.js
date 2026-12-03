@@ -1,5 +1,6 @@
 'use strict';
 
+const pool = require('../db');
 const repo = require('../repositories/ventas.repository');
 
 function parseBool(val) {
@@ -19,7 +20,7 @@ async function detalle(id_venta) {
 }
 
 async function crear(body, id_usuario) {
-  const { numero_documento, tipo_venta, items, pagos } = body;
+  const { numero_documento, tipo_venta, items, pagos, iva, descuento_total } = body;
 
   if (!numero_documento || !tipo_venta || !Array.isArray(items) || items.length === 0) {
     throw Object.assign(
@@ -52,9 +53,51 @@ async function crear(body, id_usuario) {
       );
     }
   }
+  // Validar iva y descuento_total (opcionales, no negativos)
+  if (iva !== undefined && (Number(iva) < 0 || isNaN(Number(iva)))) {
+    throw Object.assign(new Error('El iva debe ser un valor no negativo.'), { status: 400 });
+  }
+  if (descuento_total !== undefined && (Number(descuento_total) < 0 || isNaN(Number(descuento_total)))) {
+    throw Object.assign(new Error('El descuento_total debe ser no negativo.'), { status: 400 });
+  }
 
-  const id = await repo.crear({ numero_documento, id_usuario, tipo_venta, items, pagos });
+  const id = await repo.crear({
+    numero_documento,
+    id_usuario,
+    tipo_venta,
+    items,
+    pagos,
+    iva: iva === undefined ? 0 : Number(iva),
+    descuento_total: descuento_total === undefined ? 0 : Number(descuento_total),
+  });
   return repo.findById(id);
+}
+
+async function actualizar(id_venta, body) {
+  const v = await repo.findById(id_venta);
+  if (!v) throw Object.assign(new Error('Venta no encontrada.'), { status: 404 });
+  if (!v.estado) throw Object.assign(new Error('No se puede editar una venta anulada.'), { status: 409 });
+
+  // Validar que iva y descuento_total no sean negativos
+  if (body.iva !== undefined && (Number(body.iva) < 0 || isNaN(Number(body.iva)))) {
+    throw Object.assign(new Error('El iva debe ser un valor no negativo.'), { status: 400 });
+  }
+  if (body.descuento_total !== undefined && (Number(body.descuento_total) < 0 || isNaN(Number(body.descuento_total)))) {
+    throw Object.assign(new Error('El descuento_total debe ser no negativo.'), { status: 400 });
+  }
+
+  // Validar número de documento (debe existir en clientes)
+  if (body.numero_documento !== undefined) {
+    const clienteR = await pool.query(
+      'SELECT 1 FROM clientes WHERE numero_documento=$1 AND estado=true',
+      [body.numero_documento]
+    );
+    if (!clienteR.rows[0]) {
+      throw Object.assign(new Error('El cliente no existe o está inactivo.'), { status: 404 });
+    }
+  }
+
+  return await repo.actualizar(id_venta, body);
 }
 
 async function anular(id_venta, body) {
@@ -71,4 +114,4 @@ async function anular(id_venta, body) {
   return repo.findById(id_venta);
 }
 
-module.exports = { listar, detalle, crear, anular };
+module.exports = { listar, detalle, crear, actualizar, anular };

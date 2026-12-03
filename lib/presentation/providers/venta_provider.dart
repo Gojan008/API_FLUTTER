@@ -5,17 +5,22 @@ import '../../domain/entities/venta_entity.dart';
 import '../../domain/repositories/venta_repository.dart';
 
 class VentaProvider extends ChangeNotifier {
-  // Expuesto para que las pantallas puedan llamar a métodos del repositorio
-  // directamente (ej. detalle para el sheet maestro-detalle).
   final VentaRepository repository;
   VentaProvider(this.repository);
 
   List<VentaEntity> ventas = [];
   VentaEntity? ventaActual;
+
+  /// Lotes disponibles por producto (cacheados mientras está abierto el formulario).
+  List<LoteDisponibleEntity> lotesDisponibles = [];
+
   bool loading = false;
+  bool loadingLotes = false;
   String? error;
 
-  /// Calcula el total estimado del carrito según el tipo de venta.
+  // ── Helpers de cálculo ──────────────────────────────────────────────────
+
+  /// Total estimado del carrito según tipo de venta.
   double calcularTotal(
     Map<int, double> carrito,
     List<ProductoEntity> productos,
@@ -56,6 +61,8 @@ class VentaProvider extends ChangeNotifier {
     return null;
   }
 
+  // ── CRUD ────────────────────────────────────────────────────────────────
+
   Future<void> cargar({String busqueda = '', bool? estado}) async {
     loading = true;
     error = null;
@@ -76,6 +83,8 @@ class VentaProvider extends ChangeNotifier {
     required String tipoVenta,
     required List<ItemVentaEntity> items,
     required List<PagoVentaEntity> pagos,
+    double iva = 0,
+    double descuentoTotal = 0,
   }) async {
     loading = true;
     error = null;
@@ -86,6 +95,8 @@ class VentaProvider extends ChangeNotifier {
         tipoVenta: tipoVenta,
         items: items,
         pagos: pagos,
+        iva: iva,
+        descuentoTotal: descuentoTotal,
       );
       ventaActual = v;
       ventas.insert(0, v);
@@ -95,6 +106,21 @@ class VentaProvider extends ChangeNotifier {
     } catch (e) {
       error = e.toString();
       loading = false;
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> actualizar(int id, Map<String, dynamic> datos) async {
+    error = null;
+    try {
+      final v = await repository.actualizar(id, datos);
+      final i = ventas.indexWhere((x) => x.idVenta == id);
+      if (i != -1) ventas[i] = v;
+      notifyListeners();
+      return true;
+    } catch (e) {
+      error = e.toString();
       notifyListeners();
       return false;
     }
@@ -113,5 +139,25 @@ class VentaProvider extends ChangeNotifier {
       notifyListeners();
       return false;
     }
+  }
+
+  /// Carga los lotes disponibles para un producto (para el dropdown de selección).
+  Future<void> cargarLotes(int idProducto) async {
+    loadingLotes = true;
+    lotesDisponibles = [];
+    notifyListeners();
+    try {
+      lotesDisponibles = await repository.listarLotes(idProducto);
+    } catch (e) {
+      if (kDebugMode) debugPrint('VentaProvider.cargarLotes -> $e');
+    } finally {
+      loadingLotes = false;
+      notifyListeners();
+    }
+  }
+
+  void limpiarLotes() {
+    lotesDisponibles = [];
+    notifyListeners();
   }
 }

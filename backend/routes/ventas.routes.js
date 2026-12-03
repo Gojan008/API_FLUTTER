@@ -31,6 +31,14 @@ router.post('/',
   }
 );
 
+router.patch('/:id',
+  autenticar, autorizar(A, 'Editar'),
+  async (req, res) => {
+    try { res.json(await svc.actualizar(req.params.id, req.body)); }
+    catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+  }
+);
+
 router.patch('/:id/anular',
   autenticar, autorizar(A, 'Anular'),
   async (req, res) => {
