@@ -206,6 +206,7 @@ CREATE TABLE public.produccion (
     fecha_produccion    timestamp NOT NULL DEFAULT LOCALTIMESTAMP,
     cantidad_a_procesar numeric(12,2) NOT NULL,           -- kg de fresa fresca
     merma               numeric(12,2),                    -- se calcula al finalizar
+    id_producto_salida  integer,
     estado              varchar(12) NOT NULL DEFAULT 'En proceso',
     fecha_finalizacion  timestamp,
     observaciones       varchar(200),
@@ -216,7 +217,9 @@ CREATE TABLE public.produccion (
         estado <> 'Finalizada' OR (merma IS NOT NULL AND fecha_finalizacion IS NOT NULL)
     ),
     CONSTRAINT fk_produccion_usuario FOREIGN KEY (id_usuario)     REFERENCES public.usuarios (id_usuario),
-    CONSTRAINT fk_produccion_lote    FOREIGN KEY (id_lote_origen) REFERENCES public.lotes (id_lote)
+    CONSTRAINT fk_produccion_lote    FOREIGN KEY (id_lote_origen) REFERENCES public.lotes (id_lote),
+    CONSTRAINT fk_produccion_producto_salida FOREIGN KEY (id_producto_salida)
+        REFERENCES public.productos (id_producto)
 );
 
 CREATE TABLE public.detalle_produccion (
@@ -225,7 +228,6 @@ CREATE TABLE public.detalle_produccion (
     id_producto           integer NOT NULL,               -- producto congelado obtenido
     cantidad_obtenida     numeric(12,2) NOT NULL,         -- bolsas
     unidad_medida         varchar(15) NOT NULL DEFAULT 'bolsa',
-    CONSTRAINT uq_detalle_produccion UNIQUE (id_produccion, id_producto),
     CONSTRAINT ck_detalle_produccion_cantidad CHECK (cantidad_obtenida > 0),
     CONSTRAINT fk_detalle_produccion_produccion FOREIGN KEY (id_produccion) REFERENCES public.produccion (id_produccion),
     CONSTRAINT fk_detalle_produccion_producto   FOREIGN KEY (id_producto)   REFERENCES public.productos (id_producto)

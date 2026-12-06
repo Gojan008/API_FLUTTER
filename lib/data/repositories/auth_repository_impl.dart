@@ -8,10 +8,11 @@ import '../models/auth_model.dart';
 class AuthRepositoryImpl implements AuthRepository {
   @override
   Future<AuthEntity> login(String correo, String contrasenia) async {
-    final json = await ApiClient.post('/api/auth/login', {
+    final response = await ApiClient.post('/api/auth/login', {
       'correo': correo,
       'contrasenia': contrasenia,
-    }) as Map<String, dynamic>;
+    });
+    final json = _responseObject(response);
 
     final auth = AuthModel.fromJson(json);
     final prefs = await SharedPreferences.getInstance();
@@ -25,6 +26,16 @@ class AuthRepositoryImpl implements AuthRepository {
     final prefs = await SharedPreferences.getInstance();
     final token = prefs.getString('jwt_token') ?? '';
     return AuthModel.fromJson({'token': token, 'usuario': json});
+  }
+
+  Map<String, dynamic> _responseObject(Object? value) {
+    if (value is Map<String, dynamic>) return value;
+    if (value is Map) {
+      return value.map((key, value) => MapEntry(key.toString(), value));
+    }
+    throw const FormatException(
+      'Respuesta de login inválida: el backend debe devolver un objeto JSON.',
+    );
   }
 
   @override

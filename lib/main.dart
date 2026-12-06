@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import 'core/api_client.dart';
+import 'core/app_routes.dart';
 import 'core/app_theme.dart';
 
 import 'data/repositories/auth_repository_impl.dart';
@@ -22,8 +23,10 @@ import 'presentation/providers/dashboard_provider.dart';
 import 'presentation/providers/produccion_provider.dart';
 import 'presentation/providers/usuario_provider.dart';
 
-import 'presentation/screens/login_screen.dart';
+import 'presentation/authentication/screens/login_screen.dart';
+import 'presentation/authentication/screens/splash_screen.dart';
 import 'presentation/screens/home_screen.dart';
+import 'presentation/screens/recuperar_clave_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -38,6 +41,31 @@ class FresasApp extends StatelessWidget {
 
   final ThemeProvider themeProvider;
   const FresasApp({super.key, required this.themeProvider});
+
+  /// Construye el login mientras el contexto del provider sigue activo.
+  static Widget buildLoginStatic(BuildContext context) {
+    final auth = context.read<AuthProvider>();
+    return LoginScreen(
+      onLoginSubmit: (email, password) async {
+        final navigator = navigatorKey.currentState;
+        final ok = await auth.login(email, password);
+        if (!ok) {
+          return auth.errorMessage ??
+              'Credenciales inválidas o error de conexión';
+        }
+        if (navigator != null && navigator.mounted) {
+          navigator.pushAndRemoveUntil(
+            MaterialPageRoute(builder: (_) => const HomeScreen()),
+            (_) => false,
+          );
+        }
+        return null;
+      },
+      onForgotPassword: () {
+        navigatorKey.currentState?.pushNamed(AppRoutes.passwordRecovery);
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -54,13 +82,20 @@ class FresasApp extends StatelessWidget {
           create: (_) => ProductoProvider(ProductoRepositoryImpl()),
         ),
         ChangeNotifierProvider(
+          create: (_) => DashboardProvider(DashboardRepositoryImpl()),
+        ),
+        // VentaProvider recibe referencia al DashboardProvider para
+        // refrescarlo automáticamente al crear o anular una venta.
+        ChangeNotifierProxyProvider<DashboardProvider, VentaProvider>(
           create: (_) => VentaProvider(VentaRepositoryImpl()),
+          update: (_, dash, venta) {
+            final currentVenta = venta ?? VentaProvider(VentaRepositoryImpl());
+            currentVenta.dashboardProvider = dash;
+            return currentVenta;
+          },
         ),
         ChangeNotifierProvider(
           create: (_) => ClienteProvider(ClienteRepositoryImpl()),
-        ),
-        ChangeNotifierProvider(
-          create: (_) => DashboardProvider(DashboardRepositoryImpl()),
         ),
         ChangeNotifierProvider(
           create: (_) => ProduccionProvider(ProduccionRepositoryImpl()),
@@ -72,17 +107,21 @@ class FresasApp extends StatelessWidget {
       child: Consumer<ThemeProvider>(
         builder: (_, tp, child) => MaterialApp(
           navigatorKey: navigatorKey,
+          routes: {
+            AppRoutes.login: buildLoginStatic,
+            AppRoutes.passwordRecovery: (_) => const RecuperarClaveScreen(),
+          },
+          initialRoute: '/',
           title: 'Fresas del Oriente',
           debugShowCheckedModeBanner: false,
           theme: AppTheme.light(),
           darkTheme: AppTheme.dark(),
           themeMode: tp.mode,
           home: const _AppStart(),
-          // Registrar el callback de 401 -> ir a Login
-          builder: (context, child) {
+          builder: (_, child) {
             ApiClient.onUnauthorized = () {
-              navigatorKey.currentState?.pushAndRemoveUntil(
-                MaterialPageRoute(builder: (_) => const LoginScreen()),
+              navigatorKey.currentState?.pushNamedAndRemoveUntil(
+                AppRoutes.login,
                 (_) => false,
               );
             };
@@ -94,7 +133,6 @@ class FresasApp extends StatelessWidget {
   }
 }
 
-/// Widget de arranque: verifica sesión y redirige a Login o Home.
 class _AppStart extends StatefulWidget {
   const _AppStart();
 
@@ -103,29 +141,37 @@ class _AppStart extends StatefulWidget {
 }
 
 class _AppStartState extends State<_AppStart> {
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _init());
-  }
-
-  Future<void> _init() async {
+  Future<bool> _checkSession() async {
     final auth = context.read<AuthProvider>();
     await auth.checkSession();
-    if (!mounted) return;
-    if (auth.isAuthenticated) {
-      Navigator.of(
-        context,
-      ).pushReplacement(MaterialPageRoute(builder: (_) => const HomeScreen()));
-    } else {
-      Navigator.of(
-        context,
-      ).pushReplacement(MaterialPageRoute(builder: (_) => const LoginScreen()));
-    }
+    return auth.isAuthenticated;
   }
 
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    return _Splash(
+      checkSession: _checkSession,
+      dashboardScreen: const HomeScreen(),
+    );
+  }
+}
+
+/// Envoltorio del splash que resuelve el login con el contexto
+/// correcto (dentro del MultiProvider).
+class _Splash extends StatelessWidget {
+  final Future<bool> Function() checkSession;
+  final Widget dashboardScreen;
+
+  const _Splash({required this.checkSession, required this.dashboardScreen});
+
+  @override
+  Widget build(BuildContext context) {
+    return Builder(
+      builder: (ctx) => SplashScreen(
+        checkSession: checkSession,
+        loginScreen: FresasApp.buildLoginStatic(ctx),
+        dashboardScreen: dashboardScreen,
+      ),
+    );
   }
 }

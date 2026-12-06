@@ -18,7 +18,7 @@ async function detalle(id_produccion) {
 async function iniciar(body, id_usuario) {
   const {
     id_lote_origen, cantidad_a_procesar, observaciones,
-    merma_estimada, cantidad_estimada_congelada,
+    merma_estimada, cantidad_estimada_congelada, id_producto_salida,
   } = body;
 
   if (!id_lote_origen || !cantidad_a_procesar) {
@@ -49,6 +49,7 @@ async function iniciar(body, id_usuario) {
     observaciones,
     merma_estimada,
     cantidad_estimada_congelada,
+    id_producto_salida,
   });
   return repo.findById(id);
 }
@@ -68,17 +69,43 @@ async function editar(id_produccion, body) {
   return repo.editar(id_produccion, { observaciones, merma_estimada, cantidad_estimada_congelada });
 }
 
+async function registrarDetalles(id_produccion, body) {
+  const { detalles } = body;
+  if (!Array.isArray(detalles) || detalles.length === 0) {
+    throw Object.assign(
+      new Error('detalles debe ser un arreglo no vacío.'),
+      { status: 400 }
+    );
+  }
+  for (const detalle of detalles) {
+    if (
+      !detalle.id_producto ||
+      detalle.cantidad_obtenida === undefined ||
+      !detalle.numero_lote ||
+      !detalle.fecha_vencimiento ||
+      !detalle.id_ubicacion
+    ) {
+      throw Object.assign(
+        new Error('Cada detalle requiere producto, cantidad, lote, vencimiento y ubicación.'),
+        { status: 400 }
+      );
+    }
+  }
+  await repo.registrarDetalles(id_produccion, detalles);
+  return repo.findById(id_produccion);
+}
+
 async function finalizar(id_produccion, body) {
-  const { merma, obtenidos } = body;
+  const { merma, obtenidos = [] } = body;
 
   if (merma === undefined || merma === null) {
     throw Object.assign(
       new Error('El campo merma es obligatorio para finalizar.'), { status: 400 }
     );
   }
-  if (!Array.isArray(obtenidos) || obtenidos.length === 0) {
+  if (!Array.isArray(obtenidos)) {
     throw Object.assign(
-      new Error('obtenidos debe ser un arreglo no vacío con los productos congelados generados.'),
+      new Error('obtenidos debe ser un arreglo de productos congelados generados.'),
       { status: 400 }
     );
   }
@@ -99,4 +126,12 @@ async function anular(id_produccion) {
   return repo.findById(id_produccion);
 }
 
-module.exports = { listar, detalle, iniciar, editar, finalizar, anular };
+module.exports = {
+  listar,
+  detalle,
+  iniciar,
+  editar,
+  registrarDetalles,
+  finalizar,
+  anular,
+};

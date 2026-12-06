@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/api_client.dart';
 import '../../domain/entities/auth_entity.dart';
 import '../../domain/repositories/auth_repository.dart';
 
@@ -21,6 +22,9 @@ class AuthProvider extends ChangeNotifier {
 
   String? _error;
   String? get error => _error;
+
+  /// Alias legible para el login UI — mismo valor que [error].
+  String? get errorMessage => _error;
 
   bool _loading = false;
   bool get loading => _loading;
@@ -54,17 +58,24 @@ class AuthProvider extends ChangeNotifier {
     try {
       _auth = await repository.login(correo, contrasenia);
       _status = AuthStatus.authenticated;
-      _loading = false;
-      notifyListeners();
       return true;
-    } catch (e) {
-      _error = e.toString();
+    } catch (e, stackTrace) {
+      debugPrint('AuthProvider.login failed: $e\n$stackTrace');
+      _error = e is ApiException
+          ? e.message
+          : e is FormatException
+          ? 'Error interno al iniciar sesión: ${e.message}\n${_firstStackLines(stackTrace)}'
+          : 'Error interno al iniciar sesión: $e\n${_firstStackLines(stackTrace)}';
       _status = AuthStatus.unauthenticated;
+      return false;
+    } finally {
       _loading = false;
       notifyListeners();
-      return false;
     }
   }
+
+  String _firstStackLines(StackTrace stackTrace) =>
+      stackTrace.toString().split('\n').take(3).join('\n');
 
   Future<void> logout() async {
     await _clearToken();

@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/app_routes.dart';
 import '../../core/auth_validators.dart';
 import '../providers/recuperacion_provider.dart';
-import 'login_screen.dart';
 
 class CambioClaveScreen extends StatefulWidget {
   final String correo;
@@ -34,7 +34,8 @@ class _CambioClaveScreenState extends State<CambioClaveScreen> {
   }
 
   Future<void> _actualizar() async {
-    if (!_formKey.currentState!.validate()) return;
+    final form = _formKey.currentState;
+    if (form == null || !form.validate()) return;
     final prov = context.read<RecuperacionProvider>();
     final ok = await prov.cambiarClave(
       correo: widget.correo,
@@ -48,14 +49,10 @@ class _CambioClaveScreenState extends State<CambioClaveScreen> {
       final messenger = ScaffoldMessenger.of(context);
       messenger.clearSnackBars();
       messenger.showSnackBar(
-        const SnackBar(
-          content: Text('Contraseña actualizada correctamente'),
-        ),
+        const SnackBar(content: Text('Contraseña actualizada correctamente')),
       );
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const LoginScreen()),
-        (_) => false,
-      );
+      Navigator.of(context)
+          .pushNamedAndRemoveUntil(AppRoutes.login, (_) => false);
     }
   }
 
@@ -82,9 +79,8 @@ class _CambioClaveScreenState extends State<CambioClaveScreen> {
                   Text(
                     'Define tu nueva contraseña',
                     textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
+                    style: Theme.of(context).textTheme.titleLarge
+                        ?.copyWith(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 8),
                   Text(
@@ -136,7 +132,7 @@ class _CambioClaveScreenState extends State<CambioClaveScreen> {
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
                       child: Text(
-                        prov.error!,
+                        prov.error ?? '',
                         style: TextStyle(color: cs.error),
                         textAlign: TextAlign.center,
                       ),

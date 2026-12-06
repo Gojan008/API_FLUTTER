@@ -36,6 +36,11 @@ class ProduccionEntity {
   final DateTime? fechaFinalizacion;
   final String? observaciones;
   final String numeroLote;
+  final int? idProductoSalida;
+  final String? categoriaSalida;
+  final String? presentacionSalida;
+  final String? unidadMedidaSalida;
+  final double? pesoUnidadSalidaKg;
   final double stockLoteOrigen; // solo viene en detalle (findById)
   final String usuario;
   final List<DetalleProduccionEntity> detalle;
@@ -52,6 +57,11 @@ class ProduccionEntity {
     this.fechaFinalizacion,
     this.observaciones,
     required this.numeroLote,
+    this.idProductoSalida,
+    this.categoriaSalida,
+    this.presentacionSalida,
+    this.unidadMedidaSalida,
+    this.pesoUnidadSalidaKg,
     this.stockLoteOrigen = 0,
     required this.usuario,
     this.detalle = const [],

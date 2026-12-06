@@ -3,10 +3,15 @@ import 'package:flutter/foundation.dart';
 import '../../domain/entities/producto_entity.dart';
 import '../../domain/entities/venta_entity.dart';
 import '../../domain/repositories/venta_repository.dart';
+import 'dashboard_provider.dart';
+import 'producto_provider.dart';
 
 class VentaProvider extends ChangeNotifier {
   final VentaRepository repository;
   VentaProvider(this.repository);
+
+  /// Referencia inyectada al DashboardProvider para refresco automático.
+  DashboardProvider? dashboardProvider;
 
   List<VentaEntity> ventas = [];
   VentaEntity? ventaActual;
@@ -104,6 +109,8 @@ class VentaProvider extends ChangeNotifier {
       ventas.insert(0, v);
       loading = false;
       notifyListeners();
+      // Refresca el dashboard en segundo plano sin bloquear la UI
+      dashboardProvider?.refrescarSilencioso();
       return true;
     } catch (e) {
       error = e.toString();
@@ -135,6 +142,8 @@ class VentaProvider extends ChangeNotifier {
       final i = ventas.indexWhere((x) => x.idVenta == id);
       if (i != -1) ventas[i] = v;
       notifyListeners();
+      // Refresca el dashboard en segundo plano
+      dashboardProvider?.refrescarSilencioso();
       return true;
     } catch (e) {
       error = e.toString();
@@ -175,5 +184,15 @@ class VentaProvider extends ChangeNotifier {
   void limpiarLotes() {
     lotesDisponibles = [];
     notifyListeners();
+  }
+
+  /// Recarga stock de productos y limpia la caché de lotes por producto.
+  /// Llamar después de finalizar una producción para que el POS vea
+  /// los nuevos lotes congelados de inmediato.
+  Future<void> recargarStockYLotes(ProductoProvider productoProvider) async {
+    // 1. Invalidar caché de lotes — el POS pedirá lotes frescos la próxima vez
+    limpiarLotes();
+    // 2. Recargar stock visible en el catálogo del POS
+    await productoProvider.cargarStock();
   }
 }

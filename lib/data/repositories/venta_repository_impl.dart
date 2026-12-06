@@ -78,7 +78,7 @@ class VentaRepositoryImpl implements VentaRepository {
   @override
   Future<List<LoteDisponibleEntity>> listarLotes(int idProducto) async {
     final list = await ApiClient.get(
-      '/api/catalogos/productos/$idProducto/lotes',
+      '/api/productos/$idProducto/lotes',
     ) as List<dynamic>;
     return list.map((e) {
       final m = e as Map<String, dynamic>;

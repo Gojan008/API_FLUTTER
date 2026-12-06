@@ -92,7 +92,8 @@ async function crear({ numero_documento, id_usuario, tipo_venta, items, pagos, i
       }
       const { unidad_medida, precio } = prdR.rows[0];
 
-      // Si el cliente envió id_lote específico, usar ese (validar stock)
+      // Si el cliente envió id_lote específico, usarlo; si el stock del lote
+      // no alcanza, el resto se toma por FEFO (asignación mixta válida).
       if (item.id_lote) {
         const loteR = await client.query(
           `SELECT id_lote, cantidad_disponible, fecha_vencimiento
@@ -107,27 +108,29 @@ async function crear({ numero_documento, id_usuario, tipo_venta, items, pagos, i
             new Error(`Lote ${item.id_lote} no disponible o vencido.`), { status: 409 }
           );
         }
-        if (Number(loteR.rows[0].cantidad_disponible) < pendiente) {
-          throw Object.assign(
-            new Error(`Stock insuficiente en lote ${item.id_lote}.`), { status: 409 }
+        const dispLote = Number(loteR.rows[0].cantidad_disponible);
+        const tomarLote = Math.min(pendiente, dispLote);
+
+        if (tomarLote > 0) {
+          await client.query(
+            'UPDATE lotes SET cantidad_disponible = cantidad_disponible - $1 WHERE id_lote=$2',
+            [tomarLote, item.id_lote]
           );
+          const subtotal = Math.round(tomarLote * Number(precio) * 100) / 100;
+          subtotalTotal += subtotal;
+          lineasDetalle.push({
+            id_producto:    item.id_producto,
+            id_lote:         item.id_lote,
+            cantidad:        tomarLote,
+            unidad_medida,
+            precio_unitario: Number(precio),
+          });
+          pendiente -= tomarLote;
         }
-        const lote = loteR.rows[0];
-        await client.query(
-          'UPDATE lotes SET cantidad_disponible = cantidad_disponible - $1 WHERE id_lote=$2',
-          [pendiente, lote.id_lote]
-        );
-        const subtotal = Math.round(pendiente * Number(precio) * 100) / 100;
-        subtotalTotal += subtotal;
-        lineasDetalle.push({
-          id_producto:    item.id_producto,
-          id_lote:        lote.id_lote,
-          cantidad:       pendiente,
-          unidad_medida,
-          precio_unitario: Number(precio),
-        });
-        pendiente = 0;
-        continue;
+
+        // Si el lote elegido cubrió todo, continuar con el siguiente ítem
+        if (pendiente <= 0) continue;
+        // Si no cubrió, el resto cae al flujo FEFO general (abajo)
       }
 
       // FEFO: lotes activos, no vencidos, con stock > 0, MÁS PRÓXIMOS a vencer primero.
@@ -211,7 +214,22 @@ async function crear({ numero_documento, id_usuario, tipo_venta, items, pagos, i
     const total_pagar = Math.round((subtotalTotal - descVal + ivaVal) * 100) / 100;
     if (total_pagar < 0) {
       throw Object.assign(
-        new Error('El total a pagar no puede ser negativo.'), { status: 400 }
+        new Error('El total a pagar no puede ser negativo (descuento superior al subtotal).'),
+        { status: 400 }
+      );
+    }
+
+    // ── Validación SERVER-SIDE: los pagos deben cubrir el total ──
+    const sumaPagos = pagos.reduce(
+      (acc, p) => acc + Number(p.monto_recibido || 0), 0
+    );
+    if (Math.round(sumaPagos * 100) / 100 < total_pagar) {
+      throw Object.assign(
+        new Error(
+          `Los pagos no cubren el total de la venta. ` +
+          `Total: $${total_pagar}, recibido: $${Math.round(sumaPagos * 100) / 100}.`
+        ),
+        { status: 400 }
       );
     }
 

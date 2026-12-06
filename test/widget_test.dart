@@ -12,21 +12,36 @@ import 'package:api_rest/domain/entities/auth_entity.dart';
 import 'package:api_rest/domain/entities/cliente_entity.dart';
 import 'package:api_rest/domain/entities/dashboard_entity.dart';
 import 'package:api_rest/domain/entities/producto_entity.dart';
+import 'package:api_rest/domain/entities/produccion_entity.dart';
 import 'package:api_rest/domain/entities/venta_entity.dart';
 import 'package:api_rest/domain/repositories/auth_repository.dart';
 import 'package:api_rest/domain/repositories/cliente_repository.dart';
 import 'package:api_rest/domain/repositories/dashboard_repository.dart';
 import 'package:api_rest/domain/repositories/producto_repository.dart';
+import 'package:api_rest/domain/repositories/produccion_repository.dart';
 import 'package:api_rest/domain/repositories/venta_repository.dart';
+import 'package:api_rest/main.dart';
 import 'package:api_rest/presentation/providers/auth_provider.dart';
 import 'package:api_rest/presentation/providers/recuperacion_provider.dart';
 import 'package:api_rest/presentation/providers/cliente_provider.dart';
 import 'package:api_rest/presentation/providers/dashboard_provider.dart';
 import 'package:api_rest/presentation/providers/producto_provider.dart';
+import 'package:api_rest/presentation/providers/produccion_provider.dart';
 import 'package:api_rest/presentation/providers/theme_provider.dart';
 import 'package:api_rest/presentation/providers/venta_provider.dart';
+import 'package:api_rest/presentation/authentication/widgets/login_form.dart';
+import 'package:api_rest/presentation/screens/dashboard_screen.dart';
 import 'package:api_rest/presentation/screens/home_screen.dart';
 import 'package:api_rest/presentation/screens/login_screen.dart';
+import 'package:api_rest/presentation/screens/produccion_screen.dart';
+import 'package:api_rest/presentation/screens/ventas_screen.dart';
+
+class _ThrowingAuthRepo extends FakeAuthRepo {
+  @override
+  Future<AuthEntity> login(String correo, String contrasenia) async {
+    throw Exception('internal failure');
+  }
+}
 
 // ── Repositorios falsos ────────────────────────────────────────────────────
 
@@ -43,6 +58,7 @@ class FakeAuthRepo implements AuthRepository {
         rol: 'Administrador',
         permisos: [
           PermisoEntity(permiso: 'Ventas', privilegio: 'Registrar'),
+          PermisoEntity(permiso: 'Ventas', privilegio: 'Consultar'),
           PermisoEntity(permiso: 'Dashboard', privilegio: 'Consultar'),
           PermisoEntity(permiso: 'Producción', privilegio: 'Consultar'),
           PermisoEntity(permiso: 'Clientes', privilegio: 'Consultar'),
@@ -134,6 +150,19 @@ class FakeProductoRepo implements ProductoRepository {
       stockMinimo: 5,
       estado: true,
     ),
+    ProductoEntity(
+      idProducto: 3,
+      nombreCategoria: 'Calibre 3',
+      tipoProducto: 'Congelada',
+      presentacion: 'Bandeja 3 kg',
+      unidadMedida: 'bolsa',
+      pesoUnidadKg: 3,
+      precioCompra: 22000,
+      precioVentaDetal: 30000,
+      precioVentaMayorista: 27000,
+      stockMinimo: 2,
+      estado: true,
+    ),
   ];
 
   static const _stock = <StockProductoEntity>[
@@ -158,6 +187,17 @@ class FakeProductoRepo implements ProductoRepository {
       stockVencido: 0,
       stockMinimo: 5,
       stockBajo: false,
+    ),
+    StockProductoEntity(
+      idProducto: 3,
+      nombreCategoria: 'Calibre 3',
+      tipoProducto: 'Congelada',
+      presentacion: 'Bandeja 3 kg',
+      unidadMedida: 'bolsa',
+      stockVendible: 0,
+      stockVencido: 0,
+      stockMinimo: 2,
+      stockBajo: true,
     ),
   ];
 
@@ -202,6 +242,18 @@ class FakeClienteRepo implements ClienteRepository {
       nombreCliente: 'Cliente General',
       estado: true,
     ),
+    ClienteEntity(
+      numeroDocumento: '1001',
+      tipoDocumento: 'CC',
+      nombreCliente: 'Alberto',
+      estado: true,
+    ),
+    ClienteEntity(
+      numeroDocumento: '1002',
+      tipoDocumento: 'CC',
+      nombreCliente: 'Ada',
+      estado: true,
+    ),
   ];
 
   @override
@@ -224,11 +276,17 @@ class FakeClienteRepo implements ClienteRepository {
 }
 
 class FakeDashboardRepo implements DashboardRepository {
+  final DashboardResumenEntity? resumenFalso;
+  FakeDashboardRepo([this.resumenFalso]);
+
   @override
   Future<DashboardResumenEntity> resumen() async =>
+      resumenFalso ??
       const DashboardResumenEntity(
         ventasDia: ResumenVentasEntity(cantidad: 3, importe: 90000),
+        ventasSemana: ResumenVentasEntity(cantidad: 8, importe: 240000),
         ventasMes: ResumenVentasEntity(cantidad: 12, importe: 360000),
+        ventasAnio: ResumenVentasEntity(cantidad: 50, importe: 1500000),
         ingresosMes: 360000,
         costosMes: 200000,
         utilidadMes: 160000,
@@ -238,15 +296,71 @@ class FakeDashboardRepo implements DashboardRepository {
       );
 
   @override
-  Future<Map<String, dynamic>> ventasPorRango(
-    String desde,
-    String hasta,
-  ) async => {};
+  Future<ReporteVentasRango> ventasPorRango(String desde, String hasta) async =>
+      ReporteVentasRango(
+        desde: desde,
+        hasta: hasta,
+        agrupacion: 'diaria',
+        periodos: const [],
+        totales: const ReporteTotales(
+          totalVentas: 0,
+          totalImporte: 0,
+          totalDetal: 0,
+          totalMayorista: 0,
+        ),
+      );
+}
+
+class FakeProduccionRepo implements ProduccionRepository {
+  static final _produccion = ProduccionEntity(
+    idProduccion: 1,
+    idLoteOrigen: 3,
+    fechaProduccion: DateTime(2026, 12, 1),
+    cantidadAProcesar: 12,
+    estado: 'En proceso',
+    numeroLote: 'LOTE-FRES-002-LOTE-MUY-LARGO-2026',
+    usuario: 'Operador de producción',
+  );
+
+  @override
+  Future<List<ProduccionEntity>> listar({
+    String busqueda = '',
+    String? estado,
+  }) async => [_produccion];
+
+  @override
+  Future<ProduccionEntity> detalle(int id) async => _produccion;
+
+  @override
+  Future<ProduccionEntity> iniciar(Map<String, dynamic> datos) async =>
+      _produccion;
+
+  @override
+  Future<ProduccionEntity> editar(int id, Map<String, dynamic> datos) async =>
+      _produccion;
+
+  @override
+  Future<ProduccionEntity> registrarDetalles(
+    int id,
+    Map<String, dynamic> datos,
+  ) async => _produccion;
+
+  @override
+  Future<ProduccionEntity> finalizar(
+    int id,
+    Map<String, dynamic> datos,
+  ) async => _produccion;
+
+  @override
+  Future<ProduccionEntity> anular(int id) async => _produccion;
 }
 
 class FakeVentaRepo implements VentaRepository {
   bool simularStockInsuficiente = false;
   int llamadasCrear = 0;
+  List<ItemVentaEntity> ultimosItems = [];
+  String? ultimoDocumento;
+  VentaEntity? detalleFalso;
 
   @override
   Future<List<VentaEntity>> listar({
@@ -255,7 +369,8 @@ class FakeVentaRepo implements VentaRepository {
   }) async => [];
 
   @override
-  Future<VentaEntity> detalle(int id) async => _ventaFake(15000);
+  Future<VentaEntity> detalle(int id) async =>
+      detalleFalso ?? _ventaFake(15000);
 
   @override
   Future<VentaEntity> crear({
@@ -268,6 +383,8 @@ class FakeVentaRepo implements VentaRepository {
     DateTime? fechaVenta,
   }) async {
     llamadasCrear++;
+    ultimosItems = items;
+    ultimoDocumento = numeroDocumento;
     if (simularStockInsuficiente) {
       throw const ApiException('Stock insuficiente para Calibre 1.', 409);
     }
@@ -286,15 +403,18 @@ class FakeVentaRepo implements VentaRepository {
   Future<void> eliminar(int id) async {}
 
   @override
-  Future<List<LoteDisponibleEntity>> listarLotes(int idProducto) async => [
-    LoteDisponibleEntity(
-      idLote: 1,
-      numeroLote: 'LOTE-001',
-      cantidadDisponible: 10,
-      fechaVencimiento: DateTime(2027, 6, 1),
-      nombreUbicacion: 'Módulo 315',
-    ),
-  ];
+  Future<List<LoteDisponibleEntity>> listarLotes(int idProducto) async =>
+      idProducto == 3
+      ? []
+      : [
+          LoteDisponibleEntity(
+            idLote: idProducto * 100,
+            numeroLote: 'LOTE-00$idProducto',
+            cantidadDisponible: idProducto == 1 ? 2 : 10,
+            fechaVencimiento: DateTime(2027, 6, 1),
+            nombreUbicacion: 'Módulo 315',
+          ),
+        ];
 
   VentaEntity _ventaFake(double total) => VentaEntity(
     idVenta: 1,
@@ -315,14 +435,17 @@ class FakeVentaRepo implements VentaRepository {
 Widget _wrap({
   required Widget child,
   required List<ChangeNotifierProvider> providers,
+  ThemeData? theme,
 }) => MultiProvider(
   providers: providers,
-  child: MaterialApp(home: child),
+  child: MaterialApp(theme: theme, home: child),
 );
 
 List<ChangeNotifierProvider> _allProviders({
   AuthProvider? authProvider,
   VentaProvider? ventaProvider,
+  DashboardProvider? dashboardProvider,
+  ProduccionProvider? produccionProvider,
 }) => [
   ChangeNotifierProvider<ThemeProvider>(create: (_) => ThemeProvider()),
   ChangeNotifierProvider<AuthProvider>(
@@ -331,6 +454,10 @@ List<ChangeNotifierProvider> _allProviders({
   ChangeNotifierProvider<ProductoProvider>(
     create: (_) => ProductoProvider(FakeProductoRepo()),
   ),
+  ChangeNotifierProvider<ProduccionProvider>(
+    create: (_) =>
+        produccionProvider ?? ProduccionProvider(FakeProduccionRepo()),
+  ),
   ChangeNotifierProvider<ClienteProvider>(
     create: (_) => ClienteProvider(FakeClienteRepo()),
   ),
@@ -338,13 +465,67 @@ List<ChangeNotifierProvider> _allProviders({
     create: (_) => ventaProvider ?? VentaProvider(FakeVentaRepo()),
   ),
   ChangeNotifierProvider<DashboardProvider>(
-    create: (_) => DashboardProvider(FakeDashboardRepo()),
+    create: (_) => dashboardProvider ?? DashboardProvider(FakeDashboardRepo()),
   ),
 ];
+
+DashboardResumenEntity _dashboardResumen({
+  required double ingresos,
+  required double costos,
+  required double utilidad,
+  List<ProduccionRecienteEntity> produccionReciente = const [],
+  List<Top5ProductoEntity> top5Productos = const [],
+}) => DashboardResumenEntity(
+  ventasDia: const ResumenVentasEntity(cantidad: 2, importe: 37000),
+  ventasSemana: const ResumenVentasEntity(cantidad: 8, importe: 475000),
+  ventasMes: const ResumenVentasEntity(cantidad: 20, importe: 1150000),
+  ventasAnio: const ResumenVentasEntity(cantidad: 50, importe: 8500000),
+  desgloseTipoVenta: const DesgloseTipoVentaEntity(
+    detalCantidad: 12,
+    detalImporte: 700000,
+    mayoristaCantidad: 8,
+    mayoristaImporte: 450000,
+  ),
+  ingresosMes: ingresos,
+  costosMes: costos,
+  utilidadMes: utilidad,
+  produccionReciente: produccionReciente,
+  top5Productos: top5Productos,
+  alertasStockBajo: const [],
+  alertasVencimiento: const [],
+);
 
 // ── Tests de Login ─────────────────────────────────────────────────────────
 
 void main() {
+  testWidgets('el login creado desde splash no conserva su BuildContext', (
+    tester,
+  ) async {
+    final auth = AuthProvider(FakeAuthRepo());
+    late Widget login;
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AuthProvider>.value(
+        value: auth,
+        child: Builder(
+          builder: (context) {
+            login = FresasApp.buildLoginStatic(context);
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(MaterialApp(home: login));
+    expect(find.byType(LoginForm), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField).first, 'admin@gmail.com');
+    await tester.enterText(find.byType(TextFormField).last, 'fresas123');
+    await tester.tap(find.text('Ingresar al sistema'));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(auth.isAuthenticated, isTrue);
+  });
+
   testWidgets('LoginScreen muestra campos correo y contraseña', (tester) async {
     await tester.pumpWidget(
       _wrap(
@@ -402,6 +583,357 @@ void main() {
       expect(provider.isAuthenticated, isFalse);
     },
   );
+
+  test(
+    'AuthProvider.login muestra las primeras tres líneas del stack',
+    () async {
+      final provider = AuthProvider(_ThrowingAuthRepo());
+      final ok = await provider.login('admin@gmail.com', 'fresas123');
+
+      expect(ok, isFalse);
+      expect(provider.error, contains('Error interno al iniciar sesión'));
+      expect(
+        provider.error!.split('\n').where((line) => line.startsWith('#')),
+        hasLength(3),
+      );
+    },
+  );
+
+  testWidgets('Dashboard presenta montos completos y utilidad positiva', (
+    tester,
+  ) async {
+    final provider = DashboardProvider(
+      FakeDashboardRepo(
+        _dashboardResumen(ingresos: 1150000, costos: 37000, utilidad: 1113000),
+      ),
+    );
+    await tester.pumpWidget(
+      _wrap(
+        child: const DashboardScreen(),
+        providers: _allProviders(dashboardProvider: provider),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining(r'$37.000'), findsWidgets);
+    expect(find.textContaining(r'$1.150.000'), findsWidgets);
+    expect(find.textContaining(r'$1.113.000'), findsWidgets);
+    expect(find.textContaining(r'$37k'), findsNothing);
+    expect(find.textContaining(r'$1.1M'), findsNothing);
+
+    await tester.drag(find.byType(ListView).first, const Offset(0, -900));
+    await tester.pumpAndSettle();
+    expect(find.textContaining(r'$700.000'), findsWidgets);
+    expect(find.textContaining(r'$450.000'), findsWidgets);
+    expect(tester.takeException(), isNull);
+
+    final negativeProvider = DashboardProvider(
+      FakeDashboardRepo(
+        _dashboardResumen(
+          ingresos: 1150000,
+          costos: 2263000,
+          utilidad: -1113000,
+        ),
+      ),
+    );
+    await negativeProvider.cargarResumen();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(
+      _wrap(
+        child: DashboardScreen(key: UniqueKey()),
+        providers: _allProviders(dashboardProvider: negativeProvider),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).first, const Offset(0, -450));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Utilidad'));
+    await tester.pumpAndSettle();
+    expect(negativeProvider.utilidadMesMostrada, 1175000);
+    expect(find.text('Utilidad del mes: \$1.175.000'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Dashboard mantiene tarjetas horizontales en ancho móvil', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final provider = DashboardProvider(
+      FakeDashboardRepo(
+        _dashboardResumen(
+          ingresos: 450000,
+          costos: 200000,
+          utilidad: 250000,
+          produccionReciente: const [
+            ProduccionRecienteEntity(
+              idProduccion: 1,
+              estado: 'En proceso',
+              cantidadAProcesar: 12,
+              numeroLote: 'LOTE-FRES-002-LOTE-MUY-LARGO-2026',
+              totalObtenido: 0,
+              unidadMedida: 'bolsa',
+            ),
+          ],
+          top5Productos: const [
+            Top5ProductoEntity(
+              idProducto: 1,
+              nombreCategoria: 'Calibre 1',
+              tipoProducto: 'Fresca',
+              presentacion: 'Granel',
+              unidadMedida: 'kg',
+              cantidadVendida: 12,
+              importeVendido: 120000,
+            ),
+          ],
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(
+      _wrap(
+        child: const DashboardScreen(),
+        providers: _allProviders(dashboardProvider: provider),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (
+      var i = 0;
+      i < 8 && find.textContaining('LOTE-FRES-002').evaluate().isEmpty;
+      i++
+    ) {
+      await tester.drag(find.byType(ListView).first, const Offset(0, -400));
+      await tester.pumpAndSettle();
+    }
+    expect(find.textContaining('LOTE-FRES-002'), findsOneWidget);
+    expect(tester.takeException(), isNull, reason: 'producción reciente');
+
+    await tester.drag(find.byType(ListView).first, const Offset(0, -1600));
+    await tester.pumpAndSettle();
+    expect(find.text('Calibre 1 Fresca'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.text('Granel'), findsOneWidget);
+    expect(tester.takeException(), isNull, reason: 'catálogo destacado');
+  });
+
+  testWidgets('Producción conserva el encabezado y lote en horizontal', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final auth = AuthProvider(FakeAuthRepo());
+    await auth.login('admin@gmail.com', 'fresas123');
+
+    await tester.pumpWidget(
+      _wrap(
+        child: const Scaffold(body: ProduccionScreen()),
+        providers: _allProviders(
+          authProvider: auth,
+          produccionProvider: ProduccionProvider(FakeProduccionRepo()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Órdenes de producción'), findsOneWidget);
+    expect(find.textContaining('LOTE-FRES-002'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Home oculta módulos administrativos también en escritorio', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final auth = AuthProvider(FakeAuthRepo());
+    await auth.login('admin@gmail.com', 'fresas123');
+
+    await tester.pumpWidget(
+      _wrap(
+        child: const HomeScreen(),
+        providers: _allProviders(authProvider: auth),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Dashboard'), findsWidgets);
+    expect(find.text('Ventas'), findsWidgets);
+    expect(find.text('Producción'), findsWidgets);
+    expect(find.text('Productos'), findsNothing);
+    expect(find.text('Clientes'), findsNothing);
+    expect(find.text('Usuarios'), findsNothing);
+  });
+
+  testWidgets('Ventas carga clientes y conserva catálogo al editar la orden', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final authProvider = AuthProvider(FakeAuthRepo());
+    await authProvider.login('admin@gmail.com', 'fresas123');
+    final ventaRepository = FakeVentaRepo();
+    final ventaProvider = VentaProvider(ventaRepository);
+
+    await tester.pumpWidget(
+      _wrap(
+        child: const Scaffold(body: VentasScreen()),
+        providers: _allProviders(
+          authProvider: authProvider,
+          ventaProvider: ventaProvider,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull, reason: 'tabs de Ventas');
+    await tester.tap(find.text('Registrar').last);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull, reason: 'catálogo del POS');
+
+    expect(find.byKey(const ValueKey('pos-type-dropdown')), findsOneWidget);
+    expect(find.text('Catálogo de fresas'), findsOneWidget);
+    expect(find.text('Calibre 3 · Congelada · Bandeja 3 kg'), findsOneWidget);
+    expect(find.text('Sin stock disponible'), findsOneWidget);
+    expect(find.text('Orden activa'), findsOneWidget);
+    expect(find.textContaining('Lote LOTE-001'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('pos-client-dropdown')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull, reason: 'abrir selector de cliente');
+    expect(find.textContaining('Alberto'), findsOneWidget);
+    await tester.tap(find.textContaining('Alberto'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull, reason: 'seleccionar cliente');
+
+    await tester.tap(find.text('Todo el stock').first);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull, reason: 'añadir todo el stock');
+    expect(
+      tester.widget<TextField>(find.byType(TextField).first).controller!.text,
+      '2',
+    );
+    await tester.tap(find.byTooltip('Agregar lote').at(1));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull, reason: 'añadir otro producto');
+    expect(find.text('2 ítems'), findsOneWidget);
+    expect(find.textContaining('Calibre 1 · Fresca'), findsWidgets);
+
+    final montoField = find.widgetWithText(TextFormField, 'Monto recibido');
+    await tester.ensureVisible(montoField);
+    await tester.enterText(montoField, '50000');
+    await tester.ensureVisible(find.text('Registrar venta'));
+    await tester.tap(find.text('Registrar venta'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull, reason: 'registrar venta');
+
+    expect(ventaRepository.ultimoDocumento, '1001');
+    expect(ventaRepository.ultimosItems, hasLength(2));
+    expect(
+      ventaRepository.ultimosItems.map((item) => item.idProducto).toSet(),
+      {1, 2},
+    );
+    expect(find.text('0 ítems'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Tipo en Ventas no desborda en temas claro y oscuro', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    for (final theme in [ThemeData.light(), ThemeData.dark()]) {
+      final authProvider = AuthProvider(FakeAuthRepo());
+      await authProvider.login('admin@gmail.com', 'fresas123');
+      await tester.pumpWidget(
+        _wrap(
+          child: const Scaffold(body: VentasScreen()),
+          providers: _allProviders(authProvider: authProvider),
+          theme: theme,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Registrar').last);
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.getSize(find.byKey(const ValueKey('pos-type-dropdown'))).width,
+        160,
+      );
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('Detalle de venta permite scroll sin overflow en móvil', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final ventaRepository = FakeVentaRepo()
+      ..detalleFalso = VentaEntity(
+        idVenta: 15,
+        numeroDocumento: '1001',
+        nombreCliente: 'Cliente de prueba',
+        tipoVenta: 'Detal',
+        fechaVenta: DateTime(2026, 12, 1),
+        totalPagar: 216000,
+        estado: true,
+        usuario: 'Operador',
+        detalle: const [
+          DetalleVentaEntity(
+            idDetalleVenta: 1,
+            idProducto: 3,
+            idLote: 42,
+            cantidad: 18,
+            unidadMedida: 'bolsa',
+            precioUnitario: 12000,
+            presentacion: 'Bolsa de 1 kg',
+            nombreCategoria: 'Calibre 3',
+            numeroLote: 'LOTE-CONG-2026-001',
+          ),
+        ],
+        pagos: const [
+          PagoVentaEntity(metodo: 'Efectivo', montoRecibido: 216000),
+        ],
+      );
+    final ventaProvider = VentaProvider(ventaRepository);
+    final ventaParaLista = ventaRepository.detalleFalso!;
+
+    await tester.pumpWidget(
+      _wrap(
+        child: const Scaffold(body: VentasScreen()),
+        providers: _allProviders(ventaProvider: ventaProvider),
+      ),
+    );
+    await tester.pumpAndSettle();
+    ventaProvider.ventas = [ventaParaLista];
+    ventaProvider.notifyListeners();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Cliente de prueba'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).last, const Offset(0, -350));
+    await tester.pumpAndSettle();
+    expect(find.text('Lote: LOTE-CONG-2026-001'), findsOneWidget);
+    expect(find.text('Resumen financiero'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'LoginScreen con credenciales válidas navega a HomeScreen con Dashboard primero',

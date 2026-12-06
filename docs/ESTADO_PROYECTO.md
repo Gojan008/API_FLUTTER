@@ -151,13 +151,14 @@ POST /api/auth/login (mal pw)  → 401 "Credenciales incorrectas."         ✓
 | Módulo | Endpoints |
 |--------|-----------|
 | /api/compras | GET / · GET /:id · POST / · POST /:id/lote/:id_detalle · PATCH /:id/anular |
-| /api/produccion | GET / · GET /:id · POST / · PATCH /:id/finalizar · PATCH /:id/anular |
+| /api/produccion | GET / · GET /:id · POST / · POST /:id/detalles · PATCH /:id/finalizar · PATCH /:id/anular |
 | /api/ventas | GET / · GET /:id · POST / · PATCH /:id/anular |
 
 ### Reglas de negocio críticas
 - **Lotes**: nacen de UNA línea de compra (Fresca) o de UNA producción finalizada (Congelada)
 - **Producción iniciar**: lote origen debe ser Fresca, activo, no vencido, es_transformable=true
 - **Producción finalizar**: productos obtenidos deben ser todos Congelada
+- **Producción registrar detalle**: crea de forma transaccional el detalle y su lote vendible; no se puede anular una orden que ya haya generado stock
 - **Ventas FEFO**: lotes más próximos a vencer primero; `ORDER BY fecha_vencimiento ASC, id_lote ASC`
 - **Atomicidad total**: si el stock no alcanza para cualquier ítem, ROLLBACK completo
 - **Anulación venta**: devuelve stock a cada lote del detalle
@@ -513,5 +514,7 @@ node --check     →  15 archivos OK      ✓
 |---|---|
 | `sql/002_recuperacion_clave.sql` | Tabla `tokens_recuperacion` para recuperación de contraseña |
 | `sql/003_perfil_y_mejoras.sql` | `ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS foto_url text` |
+| `backend/sql/004_produccion_estimados.sql` | Campos de merma y cantidad congelada estimadas |
+| `backend/sql/005_produccion_presentacion_salida.sql` | Presentación congelada prevista y habilitación de varios lotes de salida por orden |
 
-> **Nota para Fase 8 (despliegue):** ejecutar ambos scripts en la BD de Neon si aún no se han aplicado, antes del `git push` a Render.
+> Aplicar en Neon todos los scripts pendientes antes del despliegue. Para el flujo actualizado de Producción, ejecutar `004` y luego `005` antes de publicar el backend en Render.

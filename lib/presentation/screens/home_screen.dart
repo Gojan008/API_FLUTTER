@@ -1,19 +1,18 @@
+// ignore_for_file: use_build_context_synchronously
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/app_theme.dart';
 import '../providers/auth_provider.dart';
 import '../providers/theme_provider.dart';
+import '../providers/producto_provider.dart';
 import 'login_screen.dart';
 import 'dashboard_screen.dart';
 import 'ventas_screen.dart';
-import 'productos_screen.dart';
 import 'produccion_screen.dart';
-import 'clientes_screen.dart';
-import 'usuarios_screen.dart';
 import 'perfil_screen.dart';
 
-// ─── Definición del menú ────────────────────────────────────
+// ─── Definición del menú completo ────────────────────────────
 class _MenuItem {
   final String permiso;
   final String privilegio;
@@ -22,6 +21,9 @@ class _MenuItem {
   final String label;
   final Widget screen;
 
+  /// true = destino principal de la barra móvil
+  final bool principal;
+
   const _MenuItem({
     required this.permiso,
     required this.privilegio,
@@ -29,6 +31,7 @@ class _MenuItem {
     required this.iconSelected,
     required this.label,
     required this.screen,
+    this.principal = false,
   });
 }
 
@@ -40,22 +43,16 @@ const _menuItems = [
     iconSelected: Icons.dashboard,
     label: 'Dashboard',
     screen: DashboardScreen(),
+    principal: true,
   ),
   _MenuItem(
     permiso: 'Ventas',
-    privilegio: 'Registrar',
+    privilegio: 'Consultar',
     icon: Icons.point_of_sale_outlined,
     iconSelected: Icons.point_of_sale,
     label: 'Ventas',
     screen: VentasScreen(),
-  ),
-  _MenuItem(
-    permiso: 'Productos',
-    privilegio: 'Consultar',
-    icon: Icons.inventory_2_outlined,
-    iconSelected: Icons.inventory_2,
-    label: 'Productos',
-    screen: ProductosScreen(),
+    principal: true,
   ),
   _MenuItem(
     permiso: 'Producción',
@@ -64,22 +61,7 @@ const _menuItems = [
     iconSelected: Icons.blender,
     label: 'Producción',
     screen: ProduccionScreen(),
-  ),
-  _MenuItem(
-    permiso: 'Clientes',
-    privilegio: 'Consultar',
-    icon: Icons.people_outline,
-    iconSelected: Icons.people,
-    label: 'Clientes',
-    screen: ClientesScreen(),
-  ),
-  _MenuItem(
-    permiso: 'Usuarios',
-    privilegio: 'Consultar',
-    icon: Icons.manage_accounts_outlined,
-    iconSelected: Icons.manage_accounts,
-    label: 'Usuarios',
-    screen: UsuariosScreen(),
+    principal: true,
   ),
 ];
 
@@ -94,8 +76,19 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int _idx = 0;
 
-  List<_MenuItem> _accesibles(AuthProvider auth) =>
-      _menuItems.where((m) => auth.puede(m.permiso, m.privilegio)).toList();
+  List<_MenuItem> _accesibles(AuthProvider auth) {
+    return _menuItems
+        .where((m) => auth.puede(m.permiso, m.privilegio))
+        .toList();
+  }
+
+  /// Destinos principales accesibles (barra móvil): Dashboard · Ventas · Producción
+  List<_MenuItem> _principales(List<_MenuItem> accesibles) =>
+      accesibles.where((m) => m.principal).toList();
+
+  /// Módulos secundarios accesibles (menú "Más" en el AppBar móvil)
+  List<_MenuItem> _secundarios(List<_MenuItem> accesibles) =>
+      accesibles.where((m) => !m.principal).toList();
 
   Future<void> _logout(AuthProvider auth) async {
     await auth.logout();
@@ -104,6 +97,20 @@ class _HomeScreenState extends State<HomeScreen> {
       MaterialPageRoute(builder: (_) => const LoginScreen()),
       (_) => false,
     );
+  }
+
+  void _abrir(int i) {
+    setState(() => _idx = i);
+    // Cuando se navega a Ventas, refrescar el stock para que el POS
+    // muestre inmediatamente los lotes recién producidos.
+    final items = _accesibles(context.read<AuthProvider>());
+    if (i < items.length && items[i].label == 'Ventas') {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          context.read<ProductoProvider>().cargarStock();
+        }
+      });
+    }
   }
 
   @override
@@ -131,30 +138,35 @@ class _HomeScreenState extends State<HomeScreen> {
     final idx = _idx.clamp(0, items.length - 1);
 
     return Scaffold(
-      appBar: _buildAppBar(context, auth, theme, items[idx].label, cs),
+      appBar: _buildAppBar(context, auth, theme, items, idx, cs),
       body: LayoutBuilder(
         builder: (ctx, constraints) {
           if (constraints.maxWidth >= 600) {
-            return _DesktopLayout(
-              items: items,
-              idx: idx,
-              onSelect: (i) => setState(() => _idx = i),
-            );
+            // ── ESCRITORIO / WEB: navegación completa RBAC, intacta ──
+            return _DesktopLayout(items: items, idx: idx, onSelect: _abrir);
           }
+          // ── MÓVIL: contenido del módulo seleccionado ──
           return items[idx].screen;
         },
       ),
-      // Barra inferior solo en móvil (< 600 px)
       bottomNavigationBar: LayoutBuilder(
         builder: (ctx, constraints) {
           if (constraints.maxWidth >= 600) return const SizedBox.shrink();
-          // Máximo 5 items en la barra inferior para no saturar
-          final visibles = items.take(5).toList();
-          final effectiveIdx = idx < visibles.length ? idx : 0;
+          // ── MÓVIL: barra inferior FIJA con los 3 destinos principales
+          // (Dashboard · Ventas · Producción) filtrados por permiso Consultar.
+          // Los módulos restantes se abren desde el menú "Más" del AppBar.
+          final principales = _principales(items);
+          final effectiveIdx = items[idx].principal
+              ? principales.indexOf(items[idx])
+              : -1; // -1 → sin selección (estamos en un módulo secundario)
           return NavigationBar(
-            selectedIndex: effectiveIdx,
-            onDestinationSelected: (i) => setState(() => _idx = i),
-            destinations: visibles
+            selectedIndex: effectiveIdx < 0 ? 0 : effectiveIdx,
+            onDestinationSelected: (i) {
+              if (i < principales.length) {
+                _abrir(items.indexOf(principales[i]));
+              }
+            },
+            destinations: principales
                 .map(
                   (m) => NavigationDestination(
                     icon: Icon(m.icon),
@@ -173,9 +185,13 @@ class _HomeScreenState extends State<HomeScreen> {
     BuildContext context,
     AuthProvider auth,
     ThemeProvider theme,
-    String title,
+    List<_MenuItem> items,
+    int idx,
     ColorScheme cs,
   ) {
+    final isWide = MediaQuery.of(context).size.width >= 600;
+    final secundarios = _secundarios(items);
+
     return AppBar(
       title: Row(
         children: [
@@ -193,10 +209,38 @@ class _HomeScreenState extends State<HomeScreen> {
               color: Colors.white,
             ),
           ),
-          Text(title),
+          Flexible(
+            child: Text(items[idx].label, overflow: TextOverflow.ellipsis),
+          ),
         ],
       ),
       actions: [
+        // ── Menú "Más módulos" — solo en móvil, con los secundarios ──
+        if (!isWide && secundarios.isNotEmpty)
+          PopupMenuButton<int>(
+            icon: const Icon(Icons.apps, size: 22),
+            tooltip: 'Más módulos',
+            color: Colors.white,
+            onSelected: (i) => _abrir(i),
+            itemBuilder: (_) => secundarios
+                .map(
+                  (m) => PopupMenuItem<int>(
+                    value: items.indexOf(m),
+                    child: Row(
+                      children: [
+                        Icon(
+                          m.icon,
+                          size: 18,
+                          color: ForesasColors.verdeOscuro,
+                        ),
+                        const SizedBox(width: 10),
+                        Text(m.label),
+                      ],
+                    ),
+                  ),
+                )
+                .toList(),
+          ),
         IconButton(
           icon: Icon(
             theme.isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
@@ -235,13 +279,12 @@ class _DesktopLayout extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     return Row(
       children: [
-        // Rail de navegación con logo y etiquetas
         SizedBox(
           width: 200,
           child: Material(
             color:
                 Theme.of(context).navigationRailTheme.backgroundColor ??
-                ForesasColors.blanco,
+                Colors.white,
             child: Column(
               children: [
                 const SizedBox(height: 8),

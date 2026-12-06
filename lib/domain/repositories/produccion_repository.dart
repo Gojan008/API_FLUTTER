@@ -5,6 +5,10 @@ abstract class ProduccionRepository {
   Future<ProduccionEntity> detalle(int id);
   Future<ProduccionEntity> iniciar(Map<String, dynamic> datos);
   Future<ProduccionEntity> editar(int id, Map<String, dynamic> datos);
+  Future<ProduccionEntity> registrarDetalles(
+    int id,
+    Map<String, dynamic> datos,
+  );
   Future<ProduccionEntity> finalizar(int id, Map<String, dynamic> datos);
   Future<ProduccionEntity> anular(int id);
 }

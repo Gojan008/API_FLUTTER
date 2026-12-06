@@ -56,6 +56,24 @@ class ProduccionProvider extends ChangeNotifier {
     }
   }
 
+  Future<bool> registrarDetalles(int id, Map<String, dynamic> datos) async {
+    if (loading) return false;
+    loading = true;
+    error = null;
+    notifyListeners();
+    try {
+      final p = await repository.registrarDetalles(id, datos);
+      _reemplazar(id, p);
+      return true;
+    } catch (e) {
+      error = e.toString();
+      return false;
+    } finally {
+      loading = false;
+      notifyListeners();
+    }
+  }
+
   Future<bool> finalizar(int id, Map<String, dynamic> datos) async {
     error = null;
     try {

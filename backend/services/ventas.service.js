@@ -33,13 +33,33 @@ async function crear(body, id_usuario) {
       new Error('tipo_venta debe ser Detal o Mayorista.'), { status: 400 }
     );
   }
+
+  // Validación de enteros en id_producto y cantidades numéricas
   for (const item of items) {
-    if (!item.id_producto || !item.cantidad || Number(item.cantidad) <= 0) {
+    const idProd = Number(item.id_producto);
+    if (!Number.isInteger(idProd) || idProd <= 0) {
       throw Object.assign(
-        new Error('Cada ítem requiere id_producto y cantidad mayor a 0.'), { status: 400 }
+        new Error(`id_producto inválido: "${item.id_producto}" (debe ser entero positivo).`),
+        { status: 400 }
       );
     }
+    const cant = Number(item.cantidad);
+    if (!Number.isFinite(cant) || cant <= 0) {
+      throw Object.assign(
+        new Error(`Cada ítem requiere cantidad mayor a 0 (producto ${idProd}).`), { status: 400 }
+      );
+    }
+    if (item.id_lote !== undefined && item.id_lote !== null) {
+      const idLote = Number(item.id_lote);
+      if (!Number.isInteger(idLote) || idLote <= 0) {
+        throw Object.assign(
+          new Error(`id_lote inválido: "${item.id_lote}" (debe ser entero positivo).`),
+          { status: 400 }
+        );
+      }
+    }
   }
+
   if (!Array.isArray(pagos) || pagos.length === 0) {
     throw Object.assign(
       new Error('Se requiere al menos un pago con metodo y monto_recibido.'), { status: 400 }
@@ -52,13 +72,34 @@ async function crear(body, id_usuario) {
         { status: 400 }
       );
     }
+    if (Number(p.monto_recibido) <= 0) {
+      throw Object.assign(
+        new Error('monto_recibido debe ser mayor a 0.'), { status: 400 }
+      );
+    }
   }
+
   // Validar iva y descuento_total (opcionales, no negativos)
   if (iva !== undefined && (Number(iva) < 0 || isNaN(Number(iva)))) {
     throw Object.assign(new Error('El iva debe ser un valor no negativo.'), { status: 400 });
   }
   if (descuento_total !== undefined && (Number(descuento_total) < 0 || isNaN(Number(descuento_total)))) {
     throw Object.assign(new Error('El descuento_total debe ser no negativo.'), { status: 400 });
+  }
+
+  // Rechazar fechas de venta futuras (no altera reportes ni "ventas del día")
+  if (fecha_venta !== undefined && fecha_venta !== null) {
+    const f = new Date(fecha_venta);
+    if (Number.isNaN(f.getTime())) {
+      throw Object.assign(new Error('fecha_venta no válida.'), { status: 400 });
+    }
+    // Tolerancia de 2 min por relojes desincronizados
+    if (f.getTime() > Date.now() + 2 * 60 * 1000) {
+      throw Object.assign(
+        new Error('La fecha de venta no puede ser futura.'),
+        { status: 400 }
+      );
+    }
   }
 
   const id = await repo.crear({
@@ -79,7 +120,6 @@ async function actualizar(id_venta, body) {
   if (!v) throw Object.assign(new Error('Venta no encontrada.'), { status: 404 });
   if (!v.estado) throw Object.assign(new Error('No se puede editar una venta anulada.'), { status: 409 });
 
-  // Validar que iva y descuento_total no sean negativos
   if (body.iva !== undefined && (Number(body.iva) < 0 || isNaN(Number(body.iva)))) {
     throw Object.assign(new Error('El iva debe ser un valor no negativo.'), { status: 400 });
   }
@@ -87,7 +127,6 @@ async function actualizar(id_venta, body) {
     throw Object.assign(new Error('El descuento_total debe ser no negativo.'), { status: 400 });
   }
 
-  // Validar número de documento (debe existir en clientes)
   if (body.numero_documento !== undefined) {
     const clienteR = await pool.query(
       'SELECT 1 FROM clientes WHERE numero_documento=$1 AND estado=true',

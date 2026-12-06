@@ -40,6 +40,14 @@ router.patch('/:id',
   }
 );
 
+router.post('/:id/detalles',
+  autenticar, autorizar(A, 'Registrar'),
+  async (req, res) => {
+    try { res.status(201).json(await svc.registrarDetalles(req.params.id, req.body)); }
+    catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+  }
+);
+
 router.patch('/:id/finalizar',
   autenticar, autorizar(A, 'Finalizar'),
   async (req, res) => {

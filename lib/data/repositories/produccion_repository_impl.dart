@@ -41,6 +41,18 @@ class ProduccionRepositoryImpl implements ProduccionRepository {
   }
 
   @override
+  Future<ProduccionEntity> registrarDetalles(
+    int id,
+    Map<String, dynamic> datos,
+  ) async {
+    final json = await ApiClient.post(
+      '/api/produccion/$id/detalles',
+      datos,
+    ) as Map<String, dynamic>;
+    return ProduccionModel.fromJson(json);
+  }
+
+  @override
   Future<ProduccionEntity> finalizar(int id, Map<String, dynamic> datos) async {
     final json = await ApiClient.patch(
       '/api/produccion/$id/finalizar',
