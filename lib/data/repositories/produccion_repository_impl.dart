@@ -9,12 +9,29 @@ class ProduccionRepositoryImpl implements ProduccionRepository {
     String busqueda = '',
     String? estado,
   }) async {
-    var path = '/api/produccion?busqueda=$busqueda';
-    if (estado != null && estado.isNotEmpty) path += '&estado=$estado';
-    final list = await ApiClient.get(path) as List<dynamic>;
-    return list
-        .map((e) => ProduccionModel.fromJson(e as Map<String, dynamic>))
-        .toList();
+    final path = Uri(
+      path: '/api/produccion',
+      queryParameters: {
+        'busqueda': busqueda,
+        if (estado != null && estado.isNotEmpty) 'estado': estado,
+      },
+    ).toString();
+    final response = await ApiClient.get(path);
+    if (response is! List) {
+      throw const FormatException(
+        'La API de producción no devolvió una lista de órdenes.',
+      );
+    }
+
+    return response.indexed.map((entry) {
+      final (index, item) = entry;
+      if (item is! Map<String, dynamic>) {
+        throw FormatException(
+          'La orden de producción en la posición $index no es un objeto JSON.',
+        );
+      }
+      return ProduccionModel.fromJson(item);
+    }).toList();
   }
 
   @override

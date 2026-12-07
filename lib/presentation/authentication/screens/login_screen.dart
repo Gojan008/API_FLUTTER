@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/theme/app_colors.dart';
 import '../widgets/login_form.dart';
 import '../widgets/strawberry_logo.dart';
 
@@ -16,8 +15,9 @@ class LoginScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: colors.surface,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -30,7 +30,7 @@ class LoginScreen extends StatelessWidget {
                   vertical: 34,
                 ),
                 decoration: BoxDecoration(
-                  color: AppColors.cardSurface,
+                  color: colors.surfaceContainerLow,
                   borderRadius: BorderRadius.circular(24),
                   boxShadow: [
                     BoxShadow(
@@ -52,7 +52,6 @@ class LoginScreen extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 28,
                         fontWeight: FontWeight.w800,
-                        color: AppColors.textPrimary,
                         letterSpacing: -0.6,
                       ),
                     ),
@@ -61,17 +60,13 @@ class LoginScreen extends StatelessWidget {
                       'Comercializadora · Plaza Minorista',
                       style: TextStyle(
                         fontSize: 15,
-                        color: AppColors.textSecondary,
                         fontWeight: FontWeight.w400,
                       ),
                     ),
                     const SizedBox(height: 4),
                     const Text(
                       'Sistema de gestión en línea',
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        color: AppColors.textSecondary,
-                      ),
+                      style: TextStyle(fontSize: 13.5),
                     ),
                     const SizedBox(height: 10),
                     const Text(
@@ -79,7 +74,6 @@ class LoginScreen extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 20),

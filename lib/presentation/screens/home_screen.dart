@@ -3,10 +3,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/app_theme.dart';
+import '../../core/app_routes.dart';
 import '../providers/auth_provider.dart';
 import '../providers/theme_provider.dart';
 import '../providers/producto_provider.dart';
-import 'login_screen.dart';
+import '../providers/session_reset.dart';
 import 'dashboard_screen.dart';
 import 'ventas_screen.dart';
 import 'produccion_screen.dart';
@@ -91,12 +92,10 @@ class _HomeScreenState extends State<HomeScreen> {
       accesibles.where((m) => !m.principal).toList();
 
   Future<void> _logout(AuthProvider auth) async {
-    await auth.logout();
+    await cerrarSesionYLimpiar(context, auth);
     if (!mounted) return;
-    Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const LoginScreen()),
-      (_) => false,
-    );
+    Navigator.of(context)
+        .pushNamedAndRemoveUntil(AppRoutes.login, (_) => false);
   }
 
   void _abrir(int i) {
@@ -278,6 +277,7 @@ class _DesktopLayout extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SizedBox(
           width: 200,
@@ -308,7 +308,7 @@ class _DesktopLayout extends StatelessWidget {
           ),
         ),
         VerticalDivider(width: 1, color: cs.outlineVariant),
-        Expanded(child: items[idx].screen),
+        Expanded(child: SizedBox.expand(child: items[idx].screen)),
       ],
     );
   }

@@ -23,6 +23,16 @@ class VentaProvider extends ChangeNotifier {
   bool loadingLotes = false;
   String? error;
 
+  void limpiarSesion() {
+    ventas = [];
+    ventaActual = null;
+    lotesDisponibles = [];
+    loading = false;
+    loadingLotes = false;
+    error = null;
+    notifyListeners();
+  }
+
   // ── Helpers de cálculo ──────────────────────────────────────────────────
 
   /// Total estimado del carrito según tipo de venta.

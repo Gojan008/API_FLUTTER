@@ -27,6 +27,16 @@ class DashboardProvider extends ChangeNotifier {
   /// Periodo seleccionado en el selector del dashboard.
   PeriodoDashboard periodo = PeriodoDashboard.dia;
 
+  void limpiarSesion() {
+    resumen = null;
+    reporte = null;
+    loading = false;
+    loadingReporte = false;
+    error = null;
+    periodo = PeriodoDashboard.dia;
+    notifyListeners();
+  }
+
   void setPeriodo(PeriodoDashboard p) {
     if (p == periodo) return;
     periodo = p;

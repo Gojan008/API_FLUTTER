@@ -193,7 +193,9 @@ CREATE TABLE public.lotes (
         ((id_detalle_compra IS NOT NULL)::int + (id_detalle_produccion IS NOT NULL)::int) = 1
     ),
     CONSTRAINT ck_lotes_fechas CHECK (fecha_vencimiento >= fecha_ingreso),
-    CONSTRAINT ck_lotes_empaque CHECK (tipo_empaque IN ('Bulto', 'Caja', 'Bolsa')),
+    CONSTRAINT ck_lotes_empaque CHECK (
+        tipo_empaque IN ('Bulto', 'Caja', 'Bolsa', 'Canastilla', 'Granel')
+    ),
     CONSTRAINT ck_lotes_cantidad CHECK (cantidad_disponible >= 0),
     CONSTRAINT fk_lotes_detalle_compra FOREIGN KEY (id_detalle_compra) REFERENCES public.detalle_compra (id_detalle_compra),
     CONSTRAINT fk_lotes_ubicacion      FOREIGN KEY (id_ubicacion)      REFERENCES public.ubicaciones (id_ubicacion)

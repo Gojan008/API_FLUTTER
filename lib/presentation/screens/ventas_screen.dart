@@ -193,6 +193,13 @@ class _PosTabState extends State<_PosTab> {
     LoteDisponibleEntity lote, {
     bool todoElStock = false,
   }) {
+    if (!producto.estado ||
+        stock.stockVendible <= 0 ||
+        lote.cantidadDisponible <= 0) {
+      _snack('No hay stock real disponible para agregar.', error: true);
+      return;
+    }
+
     final actual = _carrito[lote.idLote];
     final siguiente = todoElStock
         ? lote.cantidadDisponible
@@ -598,7 +605,10 @@ class _PosTabState extends State<_PosTab> {
                               0,
                               (total, item) => total + item.cantidad,
                             ),
-                        onAgregar: producto == null
+                        onAgregar:
+                            producto == null ||
+                                !producto.estado ||
+                                stock.stockVendible <= 0
                             ? null
                             : (lote, todoElStock) => _agregarLote(
                                 stock,
@@ -928,7 +938,7 @@ class _ProductoLotesCard extends StatelessWidget {
                     .toList();
                 if (disponibles.isEmpty) {
                   return const Text(
-                    'No hay lotes disponibles para venta.',
+                    'No hay lotes reales con stock disponible para venta.',
                     style: TextStyle(
                       fontSize: 12,
                       color: ForesasColors.textoSecundario,

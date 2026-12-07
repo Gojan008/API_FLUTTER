@@ -7,9 +7,10 @@ import 'package:provider/provider.dart';
 import 'package:http/http.dart' as http;
 
 import '../../core/app_theme.dart';
+import '../../core/app_routes.dart';
 import '../providers/auth_provider.dart';
+import '../providers/session_reset.dart';
 import '../widgets/widgets.dart';
-import 'login_screen.dart';
 
 class PerfilScreen extends StatefulWidget {
   const PerfilScreen({super.key});
@@ -282,9 +283,13 @@ class _PerfilScreenState extends State<PerfilScreen> {
                     color: Theme.of(context).colorScheme.error,
                     onPressed: () async {
                       final nav = Navigator.of(context);
-                      await context.read<AuthProvider>().logout();
-                      nav.pushAndRemoveUntil(
-                        MaterialPageRoute(builder: (_) => const LoginScreen()),
+                      await cerrarSesionYLimpiar(
+                        context,
+                        context.read<AuthProvider>(),
+                      );
+                      if (!mounted) return;
+                      nav.pushNamedAndRemoveUntil(
+                        AppRoutes.login,
                         (_) => false,
                       );
                     },

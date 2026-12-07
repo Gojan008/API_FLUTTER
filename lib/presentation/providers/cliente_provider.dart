@@ -10,6 +10,13 @@ class ClienteProvider extends ChangeNotifier {
   bool loading = false;
   String? error;
 
+  void limpiarSesion() {
+    clientes = [];
+    loading = false;
+    error = null;
+    notifyListeners();
+  }
+
   Future<void> cargar({String busqueda = '', bool? estado}) async {
     loading = true; error = null; notifyListeners();
     try {

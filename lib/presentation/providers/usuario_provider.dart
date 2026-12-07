@@ -13,6 +13,15 @@ class UsuarioRolProvider extends ChangeNotifier {
   bool loading = false;
   String? error;
 
+  void limpiarSesion() {
+    usuarios = [];
+    roles = [];
+    permisosDisponibles = [];
+    loading = false;
+    error = null;
+    notifyListeners();
+  }
+
   Future<void> cargarUsuarios({String busqueda = '', bool? estado}) async {
     loading = true; error = null; notifyListeners();
     try {

@@ -73,6 +73,7 @@ class _ProduccionScreenState extends State<ProduccionScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       context.read<ProduccionProvider>().cargar();
       context.read<ProductoProvider>().cargarProductos();
     });
@@ -83,8 +84,12 @@ class _ProduccionScreenState extends State<ProduccionScreen> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) =>
-          FractionallySizedBox(heightFactor: 0.92, child: const _NuevaTab()),
+      constraints: const BoxConstraints(maxWidth: 640),
+      builder: (_) => FractionallySizedBox(
+        widthFactor: 1,
+        heightFactor: 0.92,
+        child: const _NuevaTab(),
+      ),
     );
   }
 
@@ -92,50 +97,101 @@ class _ProduccionScreenState extends State<ProduccionScreen> {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final canRegistrar = auth.puede('Producción', 'Registrar');
+    final theme = Theme.of(context);
+    final productionTheme = theme.copyWith(
+      filledButtonTheme: FilledButtonThemeData(
+        style: theme.filledButtonTheme.style?.copyWith(
+          minimumSize: const WidgetStatePropertyAll<Size?>(Size(0, 48)),
+        ),
+      ),
+    );
 
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final compacto =
-                  constraints.maxWidth < 480 ||
-                  MediaQuery.sizeOf(context).width < 400;
-              return Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'Órdenes de producción',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                      ),
+    return Theme(
+      data: productionTheme,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (!constraints.hasBoundedWidth || !constraints.hasBoundedHeight) {
+            debugPrint(
+              'ProduccionScreen recibió restricciones sin límites: '
+              '$constraints',
+            );
+            return Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text(
+                          'No se pudo mostrar Producción',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'El panel no recibió un ancho y alto definidos.',
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 12),
+                        FilledButton.icon(
+                          onPressed: () =>
+                              context.read<ProduccionProvider>().cargar(),
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('Reintentar'),
+                        ),
+                      ],
                     ),
                   ),
-                  if (canRegistrar)
-                    FilledButton.icon(
-                      onPressed: _abrirRegistro,
-                      icon: const Icon(Icons.add, size: 19),
-                      label: Text(
-                        compacto ? 'Registrar' : 'Registrar producción',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            );
+          }
+
+          final compacto =
+              constraints.maxWidth < 480 ||
+              MediaQuery.sizeOf(context).width < 400;
+          return SizedBox.expand(
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+                  child: Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Órdenes de producción',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                       ),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: ForesasColors.verdeOscuro,
-                        foregroundColor: Colors.white,
-                      ),
-                    ),
-                ],
-              );
-            },
-          ),
-        ),
-        const Expanded(child: _HistorialTab()),
-      ],
+                      if (canRegistrar)
+                        FilledButton.icon(
+                          onPressed: _abrirRegistro,
+                          icon: const Icon(Icons.add, size: 19),
+                          label: Text(
+                            compacto ? 'Registrar' : 'Registrar producción',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: ForesasColors.verdeOscuro,
+                            foregroundColor: Colors.white,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const Expanded(child: _HistorialTab()),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 }
@@ -160,7 +216,7 @@ class _HistorialTabState extends State<_HistorialTab> {
     super.dispose();
   }
 
-  void _reload() => context.read<ProduccionProvider>().cargar(
+  Future<void> _reload() => context.read<ProduccionProvider>().cargar(
     busqueda: _searchCtrl.text,
     estado: _estadoFiltro,
   );
@@ -198,44 +254,93 @@ class _HistorialTabState extends State<_HistorialTab> {
         // ── Buscador + filtro ──────────────────────────────
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              if (constraints.maxWidth < 480) {
-                return Column(
+          child: MediaQuery.sizeOf(context).width < 700
+              ? Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [buscador, const SizedBox(height: 8), filtroEstado],
-                );
-              }
-              return Row(
-                children: [
-                  Expanded(child: buscador),
-                  const SizedBox(width: 8),
-                  SizedBox(width: 148, child: filtroEstado),
-                ],
-              );
-            },
-          ),
+                )
+              : Row(
+                  children: [
+                    Expanded(child: buscador),
+                    const SizedBox(width: 8),
+                    SizedBox(width: 148, child: filtroEstado),
+                  ],
+                ),
         ),
 
         // ── Lista ─────────────────────────────────────────
         Expanded(
-          child: prov.loading
-              ? const FoLoadingState(label: 'Cargando producciones…')
+          child: prov.loading || !prov.hasLoaded
+              ? const Center(
+                  child: CircularProgressIndicator(
+                    color: ForesasColors.verdeNatural,
+                  ),
+                )
               : RefreshIndicator(
-                  onRefresh: () async => _reload(),
-                  child: prov.producciones.isEmpty
-                      ? const FoEmptyState(
-                          icon: Icons.blender_outlined,
-                          title: 'Sin producciones',
-                          subtitle:
-                              'No hay registros con los filtros actuales.',
-                        )
-                      : ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-                          itemCount: prov.producciones.length,
-                          itemBuilder: (_, i) =>
-                              _ProduccionTile(item: prov.producciones[i]),
-                        ),
+                  onRefresh: _reload,
+                  child: ListView.builder(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+                    itemCount:
+                        prov.producciones.length +
+                        (prov.error != null || prov.producciones.isEmpty
+                            ? 1
+                            : 0),
+                    itemBuilder: (context, index) {
+                      final mostrarEstado =
+                          prov.error != null || prov.producciones.isEmpty;
+                      if (mostrarEstado && index == 0) {
+                        if (prov.error != null) {
+                          return Card(
+                            color: Theme.of(context).colorScheme.errorContainer,
+                            child: Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    'No se pudieron cargar las órdenes',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    prov.error!,
+                                    maxLines: 3,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: TextButton.icon(
+                                      onPressed: _reload,
+                                      icon: const Icon(Icons.refresh),
+                                      label: const Text('Reintentar'),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        }
+                        return SizedBox(
+                          height: 300,
+                          child: FoEmptyState(
+                            icon: Icons.blender_outlined,
+                            title: 'Sin producciones',
+                            subtitle:
+                                'No hay registros con los filtros actuales.',
+                            actionLabel: 'Actualizar',
+                            onAction: _reload,
+                          ),
+                        );
+                      }
+                      final produccionIndex = index - (mostrarEstado ? 1 : 0);
+                      return _ProduccionTile(
+                        item: prov.producciones[produccionIndex],
+                      );
+                    },
+                  ),
                 ),
         ),
       ],
@@ -343,7 +448,11 @@ class _ProduccionTile extends StatelessWidget {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      builder: (_) => _DetalleSheet(idProduccion: idProduccion),
+      constraints: const BoxConstraints(maxWidth: 640),
+      builder: (_) => FractionallySizedBox(
+        widthFactor: 1,
+        child: _DetalleSheet(idProduccion: idProduccion),
+      ),
     );
   }
 
@@ -403,7 +512,9 @@ class _DetalleSheetState extends State<_DetalleSheet> {
   @override
   void initState() {
     super.initState();
-    _cargarDetalle();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _cargarDetalle();
+    });
   }
 
   @override
@@ -437,7 +548,8 @@ class _DetalleSheetState extends State<_DetalleSheet> {
               p.cantidadEstimadaCongelada?.toStringAsFixed(2) ?? '';
         });
       }
-    } catch (e) {
+    } catch (e, stackTrace) {
+      debugPrint('Produccion detalle -> $e\n$stackTrace');
       if (mounted) {
         setState(() {
           _cargando = false;
@@ -473,7 +585,8 @@ class _DetalleSheetState extends State<_DetalleSheet> {
       _ubicaciones = raw
           .map((e) => _Ubicacion.fromJson(e as Map<String, dynamic>))
           .toList();
-    } catch (e) {
+    } catch (e, stackTrace) {
+      debugPrint('Produccion ubicaciones -> $e\n$stackTrace');
       _ubicaciones = [];
       _errorUbicaciones = '$e';
     }
@@ -1370,7 +1483,7 @@ class _NuevaTabState extends State<_NuevaTab> {
 
   _LoteFresco? _loteSeleccionado;
   List<_LoteFresco> _lotesFrescos = [];
-  bool _cargandoLotes = false;
+  bool _cargandoLotes = true;
   String? _errorLotes;
   int? _idProductoSalida;
 
@@ -1394,10 +1507,13 @@ class _NuevaTabState extends State<_NuevaTab> {
   @override
   void initState() {
     super.initState();
-    _cargarLotes();
-    if (context.read<ProductoProvider>().productos.isEmpty) {
-      context.read<ProductoProvider>().cargarProductos(estado: true);
-    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _cargarLotes();
+      if (context.read<ProductoProvider>().productos.isEmpty) {
+        context.read<ProductoProvider>().cargarProductos(estado: true);
+      }
+    });
   }
 
   @override
@@ -1423,7 +1539,8 @@ class _NuevaTabState extends State<_NuevaTab> {
           _cargandoLotes = false;
         });
       }
-    } catch (e) {
+    } catch (e, stackTrace) {
+      debugPrint('Produccion lotes frescos -> $e\n$stackTrace');
       if (mounted) {
         setState(() {
           _cargandoLotes = false;
@@ -1580,7 +1697,6 @@ class _NuevaTabState extends State<_NuevaTab> {
                 ),
               )
             else
-              // Dropdown en SizedBox.expand → ancho acotado por el padre
               SizedBox(
                 width: double.infinity,
                 child: DropdownButtonFormField<_LoteFresco>(

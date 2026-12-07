@@ -13,6 +13,15 @@ class ProductoProvider extends ChangeNotifier {
   bool loading = false;
   String? error;
 
+  void limpiarSesion() {
+    productos = [];
+    stockList = [];
+    categorias = [];
+    loading = false;
+    error = null;
+    notifyListeners();
+  }
+
   Future<void> cargarCategorias() async {
     try {
       final res = await ApiClient.get('/api/categorias');

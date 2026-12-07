@@ -78,10 +78,18 @@ class AuthProvider extends ChangeNotifier {
       stackTrace.toString().split('\n').take(3).join('\n');
 
   Future<void> logout() async {
-    await _clearToken();
-    _auth = null;
-    _status = AuthStatus.unauthenticated;
-    notifyListeners();
+    try {
+      await _clearToken();
+    } catch (e, stackTrace) {
+      debugPrint('AuthProvider.logout could not clear token: $e\n$stackTrace');
+    } finally {
+      _auth = null;
+      _status = AuthStatus.unauthenticated;
+      _loading = false;
+      _loadingPerfil = false;
+      _error = null;
+      notifyListeners();
+    }
   }
 
   /// Recarga el perfil desde /api/perfil y actualiza el estado global.

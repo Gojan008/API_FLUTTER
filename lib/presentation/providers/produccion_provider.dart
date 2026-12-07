@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../../domain/entities/produccion_entity.dart';
@@ -8,23 +10,43 @@ class ProduccionProvider extends ChangeNotifier {
   ProduccionProvider(this.repository);
   List<ProduccionEntity> producciones = [];
   bool loading = false;
+  bool hasLoaded = false;
   String? error;
+  int _cargaActual = 0;
+
+  void limpiarSesion() {
+    _cargaActual++;
+    producciones = [];
+    loading = false;
+    hasLoaded = false;
+    error = null;
+    notifyListeners();
+  }
 
   Future<void> cargar({String busqueda = '', String? estado}) async {
+    final carga = ++_cargaActual;
+    await Future<void>.microtask(() {});
+    if (carga != _cargaActual) return;
+
     loading = true;
     error = null;
     notifyListeners();
     try {
-      producciones = await repository.listar(
-        busqueda: busqueda,
-        estado: estado,
-      );
-    } catch (e) {
-      error = e.toString();
-      if (kDebugMode) debugPrint('ProduccionProvider.cargar -> $e');
+      final resultado = await repository
+          .listar(busqueda: busqueda, estado: estado)
+          .timeout(const Duration(seconds: 25));
+      if (carga == _cargaActual) producciones = resultado;
+    } catch (e, stackTrace) {
+      debugPrint('ProduccionProvider.cargar -> $e\n$stackTrace');
+      if (carga == _cargaActual) {
+        error = e.toString();
+      }
     } finally {
-      loading = false;
-      notifyListeners();
+      if (carga == _cargaActual) {
+        loading = false;
+        hasLoaded = true;
+        notifyListeners();
+      }
     }
   }
 
@@ -35,8 +57,9 @@ class ProduccionProvider extends ChangeNotifier {
       producciones.insert(0, p);
       notifyListeners();
       return true;
-    } catch (e) {
+    } catch (e, stackTrace) {
       error = e.toString();
+      debugPrint('ProduccionProvider.iniciar -> $e\n$stackTrace');
       notifyListeners();
       return false;
     }
@@ -49,8 +72,9 @@ class ProduccionProvider extends ChangeNotifier {
       _reemplazar(id, p);
       notifyListeners();
       return true;
-    } catch (e) {
+    } catch (e, stackTrace) {
       error = e.toString();
+      debugPrint('ProduccionProvider.editar -> $e\n$stackTrace');
       notifyListeners();
       return false;
     }
@@ -65,8 +89,9 @@ class ProduccionProvider extends ChangeNotifier {
       final p = await repository.registrarDetalles(id, datos);
       _reemplazar(id, p);
       return true;
-    } catch (e) {
+    } catch (e, stackTrace) {
       error = e.toString();
+      debugPrint('ProduccionProvider.registrarDetalles -> $e\n$stackTrace');
       return false;
     } finally {
       loading = false;
@@ -81,8 +106,9 @@ class ProduccionProvider extends ChangeNotifier {
       _reemplazar(id, p);
       notifyListeners();
       return true;
-    } catch (e) {
+    } catch (e, stackTrace) {
       error = e.toString();
+      debugPrint('ProduccionProvider.finalizar -> $e\n$stackTrace');
       notifyListeners();
       return false;
     }
@@ -95,8 +121,9 @@ class ProduccionProvider extends ChangeNotifier {
       _reemplazar(id, p);
       notifyListeners();
       return true;
-    } catch (e) {
+    } catch (e, stackTrace) {
       error = e.toString();
+      debugPrint('ProduccionProvider.anular -> $e\n$stackTrace');
       notifyListeners();
       return false;
     }

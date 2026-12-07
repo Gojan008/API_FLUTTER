@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -21,6 +23,7 @@ import 'presentation/providers/venta_provider.dart';
 import 'presentation/providers/cliente_provider.dart';
 import 'presentation/providers/dashboard_provider.dart';
 import 'presentation/providers/produccion_provider.dart';
+import 'presentation/providers/session_reset.dart';
 import 'presentation/providers/usuario_provider.dart';
 
 import 'presentation/authentication/screens/login_screen.dart';
@@ -38,6 +41,7 @@ void main() async {
 class FresasApp extends StatelessWidget {
   static final GlobalKey<NavigatorState> navigatorKey =
       GlobalKey<NavigatorState>();
+  static bool _handlingUnauthorized = false;
 
   final ThemeProvider themeProvider;
   const FresasApp({super.key, required this.themeProvider});
@@ -45,6 +49,7 @@ class FresasApp extends StatelessWidget {
   /// Construye el login mientras el contexto del provider sigue activo.
   static Widget buildLoginStatic(BuildContext context) {
     final auth = context.read<AuthProvider>();
+    final limpiarSesion = prepararLimpiezaDeSesion(context);
     return LoginScreen(
       onLoginSubmit: (email, password) async {
         final navigator = navigatorKey.currentState;
@@ -53,6 +58,7 @@ class FresasApp extends StatelessWidget {
           return auth.errorMessage ??
               'Credenciales inválidas o error de conexión';
         }
+        limpiarSesion();
         if (navigator != null && navigator.mounted) {
           navigator.pushAndRemoveUntil(
             MaterialPageRoute(builder: (_) => const HomeScreen()),
@@ -118,18 +124,31 @@ class FresasApp extends StatelessWidget {
           darkTheme: AppTheme.dark(),
           themeMode: tp.mode,
           home: const _AppStart(),
-          builder: (_, child) {
+          builder: (context, child) {
             ApiClient.onUnauthorized = () {
-              navigatorKey.currentState?.pushNamedAndRemoveUntil(
-                AppRoutes.login,
-                (_) => false,
-              );
+              unawaited(_handleUnauthorized(context));
             };
             return child ?? const SizedBox.shrink();
           },
         ),
       ),
     );
+  }
+
+  static Future<void> _handleUnauthorized(BuildContext context) async {
+    if (_handlingUnauthorized) return;
+    _handlingUnauthorized = true;
+    try {
+      await cerrarSesionYLimpiar(context, context.read<AuthProvider>());
+    } catch (e, stackTrace) {
+      debugPrint('No se pudo limpiar la sesión expirada: $e\n$stackTrace');
+    } finally {
+      _handlingUnauthorized = false;
+      navigatorKey.currentState?.pushNamedAndRemoveUntil(
+        AppRoutes.login,
+        (_) => false,
+      );
+    }
   }
 }
 

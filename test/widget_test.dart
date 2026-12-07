@@ -2,11 +2,16 @@
 //
 // Repositorios falsos inyectados para no tocar la red ni el backend.
 
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:api_rest/core/api_client.dart';
+import 'package:api_rest/core/app_routes.dart';
+import 'package:api_rest/core/app_theme.dart';
 import 'package:api_rest/core/auth_validators.dart';
 import 'package:api_rest/domain/entities/auth_entity.dart';
 import 'package:api_rest/domain/entities/cliente_entity.dart';
@@ -27,12 +32,14 @@ import 'package:api_rest/presentation/providers/cliente_provider.dart';
 import 'package:api_rest/presentation/providers/dashboard_provider.dart';
 import 'package:api_rest/presentation/providers/producto_provider.dart';
 import 'package:api_rest/presentation/providers/produccion_provider.dart';
+import 'package:api_rest/presentation/providers/session_reset.dart';
 import 'package:api_rest/presentation/providers/theme_provider.dart';
 import 'package:api_rest/presentation/providers/venta_provider.dart';
+import 'package:api_rest/presentation/authentication/screens/login_screen.dart'
+    as current_login;
 import 'package:api_rest/presentation/authentication/widgets/login_form.dart';
 import 'package:api_rest/presentation/screens/dashboard_screen.dart';
 import 'package:api_rest/presentation/screens/home_screen.dart';
-import 'package:api_rest/presentation/screens/login_screen.dart';
 import 'package:api_rest/presentation/screens/produccion_screen.dart';
 import 'package:api_rest/presentation/screens/ventas_screen.dart';
 
@@ -40,6 +47,25 @@ class _ThrowingAuthRepo extends FakeAuthRepo {
   @override
   Future<AuthEntity> login(String correo, String contrasenia) async {
     throw Exception('internal failure');
+  }
+}
+
+class _ProduccionRegistrarAuthRepo extends FakeAuthRepo {
+  @override
+  Future<AuthEntity> login(String correo, String contrasenia) async {
+    final usuario = await super.login(correo, contrasenia);
+    return AuthEntity(
+      token: usuario.token,
+      idUsuario: usuario.idUsuario,
+      nombre: usuario.nombre,
+      apellido: usuario.apellido,
+      correo: usuario.correo,
+      rol: usuario.rol,
+      permisos: [
+        ...usuario.permisos,
+        const PermisoEntity(permiso: 'Producción', privilegio: 'Registrar'),
+      ],
+    );
   }
 }
 
@@ -61,6 +87,7 @@ class FakeAuthRepo implements AuthRepository {
           PermisoEntity(permiso: 'Ventas', privilegio: 'Consultar'),
           PermisoEntity(permiso: 'Dashboard', privilegio: 'Consultar'),
           PermisoEntity(permiso: 'Producción', privilegio: 'Consultar'),
+          PermisoEntity(permiso: 'Producción', privilegio: 'Editar'),
           PermisoEntity(permiso: 'Clientes', privilegio: 'Consultar'),
           PermisoEntity(permiso: 'Productos', privilegio: 'Consultar'),
         ],
@@ -312,6 +339,11 @@ class FakeDashboardRepo implements DashboardRepository {
 }
 
 class FakeProduccionRepo implements ProduccionRepository {
+  bool fallarListado = false;
+  bool listaVacia = false;
+  int llamadasListado = 0;
+  Completer<List<ProduccionEntity>>? listadoPendiente;
+
   static final _produccion = ProduccionEntity(
     idProduccion: 1,
     idLoteOrigen: 3,
@@ -326,7 +358,12 @@ class FakeProduccionRepo implements ProduccionRepository {
   Future<List<ProduccionEntity>> listar({
     String busqueda = '',
     String? estado,
-  }) async => [_produccion];
+  }) async {
+    llamadasListado++;
+    if (listadoPendiente != null) return listadoPendiente!.future;
+    if (fallarListado) throw StateError('Servidor de prueba no disponible');
+    return listaVacia ? [] : [_produccion];
+  }
 
   @override
   Future<ProduccionEntity> detalle(int id) async => _produccion;
@@ -436,9 +473,16 @@ Widget _wrap({
   required Widget child,
   required List<ChangeNotifierProvider> providers,
   ThemeData? theme,
+  GlobalKey<NavigatorState>? navigatorKey,
+  Map<String, WidgetBuilder> routes = const {},
 }) => MultiProvider(
   providers: providers,
-  child: MaterialApp(theme: theme, home: child),
+  child: MaterialApp(
+    navigatorKey: navigatorKey,
+    theme: theme,
+    routes: routes,
+    home: child,
+  ),
 );
 
 List<ChangeNotifierProvider> _allProviders({
@@ -529,18 +573,14 @@ void main() {
   testWidgets('LoginScreen muestra campos correo y contraseña', (tester) async {
     await tester.pumpWidget(
       _wrap(
-        child: const LoginScreen(),
-        providers: [
-          ChangeNotifierProvider<AuthProvider>(
-            create: (_) => AuthProvider(FakeAuthRepo()),
-          ),
-        ],
+        child: Builder(builder: FresasApp.buildLoginStatic),
+        providers: _allProviders(),
       ),
     );
     expect(find.text('Fresas del Oriente'), findsOneWidget);
-    expect(find.text('Correo'), findsOneWidget);
-    expect(find.text('Contraseña'), findsOneWidget);
-    expect(find.text('Ingresar'), findsOneWidget);
+    expect(find.text('CORREO ELECTRÓNICO'), findsOneWidget);
+    expect(find.text('CONTRASEÑA'), findsOneWidget);
+    expect(find.text('Ingresar al sistema'), findsOneWidget);
   });
 
   testWidgets('LoginScreen muestra errores de validación con campos vacíos', (
@@ -548,18 +588,14 @@ void main() {
   ) async {
     await tester.pumpWidget(
       _wrap(
-        child: const LoginScreen(),
-        providers: [
-          ChangeNotifierProvider<AuthProvider>(
-            create: (_) => AuthProvider(FakeAuthRepo()),
-          ),
-        ],
+        child: Builder(builder: FresasApp.buildLoginStatic),
+        providers: _allProviders(),
       ),
     );
-    await tester.tap(find.text('Ingresar'));
+    await tester.tap(find.text('Ingresar al sistema'));
     await tester.pump();
-    expect(find.text('Ingrese un correo válido'), findsOneWidget);
-    expect(find.text('Ingrese la contraseña'), findsOneWidget);
+    expect(find.text('Ingresa tu correo electrónico'), findsOneWidget);
+    expect(find.text('Ingresa tu contraseña'), findsOneWidget);
   });
 
   test('AuthProvider.login autentica y expone permisos RBAC', () async {
@@ -598,6 +634,111 @@ void main() {
       );
     },
   );
+
+  testWidgets('cerrar sesión limpia los providers pero conserva el tema', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final theme = ThemeProvider();
+    await theme.toggle();
+    final producto = ProductoProvider(FakeProductoRepo())
+      ..stockList = [
+        const StockProductoEntity(
+          idProducto: 1,
+          nombreCategoria: 'Calibre 1',
+          tipoProducto: 'Fresca',
+          presentacion: 'Granel',
+          unidadMedida: 'kg',
+          stockVendible: 10,
+          stockVencido: 0,
+          stockMinimo: 2,
+          stockBajo: false,
+        ),
+      ];
+    final produccion = ProduccionProvider(FakeProduccionRepo())
+      ..loading = true
+      ..hasLoaded = true
+      ..error = 'Error de otra sesión';
+    final dashboard = DashboardProvider(FakeDashboardRepo())
+      ..resumen = _dashboardResumen(ingresos: 100, costos: 30, utilidad: 70);
+    final venta = VentaProvider(FakeVentaRepo());
+    venta.ventaActual = await venta.repository.detalle(1);
+    final cliente = ClienteProvider(FakeClienteRepo())
+      ..clientes = [
+        const ClienteEntity(
+          numeroDocumento: '1001',
+          tipoDocumento: 'CC',
+          nombreCliente: 'Alberto',
+          estado: true,
+        ),
+      ];
+
+    await tester.pumpWidget(
+      _wrap(
+        child: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => limpiarProvidersDeSesion(context),
+            child: const Text('Limpiar sesión'),
+          ),
+        ),
+        providers: [
+          ChangeNotifierProvider<ThemeProvider>.value(value: theme),
+          ChangeNotifierProvider<ProductoProvider>.value(value: producto),
+          ChangeNotifierProvider<ProduccionProvider>.value(value: produccion),
+          ChangeNotifierProvider<DashboardProvider>.value(value: dashboard),
+          ChangeNotifierProvider<VentaProvider>.value(value: venta),
+          ChangeNotifierProvider<ClienteProvider>.value(value: cliente),
+        ],
+      ),
+    );
+
+    await tester.tap(find.text('Limpiar sesión'));
+    await tester.pump();
+
+    expect(producto.stockList, isEmpty);
+    expect(produccion.loading, isFalse);
+    expect(produccion.hasLoaded, isFalse);
+    expect(produccion.error, isNull);
+    expect(dashboard.resumen, isNull);
+    expect(venta.ventaActual, isNull);
+    expect(cliente.clientes, isEmpty);
+    expect(theme.mode, ThemeMode.dark);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('logout abre el login actual y mantiene el tema oscuro', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final auth = AuthProvider(FakeAuthRepo());
+    await auth.login('admin@gmail.com', 'fresas123');
+
+    await tester.pumpWidget(
+      _wrap(
+        child: const HomeScreen(),
+        providers: _allProviders(authProvider: auth),
+        theme: ThemeData.dark(),
+        navigatorKey: FresasApp.navigatorKey,
+        routes: {AppRoutes.login: FresasApp.buildLoginStatic},
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Mi cuenta'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cerrar sesión'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(current_login.LoginScreen), findsOneWidget);
+    final loginScaffold = tester.widget<Scaffold>(
+      find.descendant(
+        of: find.byType(current_login.LoginScreen),
+        matching: find.byType(Scaffold),
+      ),
+    );
+    expect(loginScaffold.backgroundColor, ThemeData.dark().colorScheme.surface);
+    expect(auth.isAuthenticated, isFalse);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('Dashboard presenta montos completos y utilidad positiva', (
     tester,
@@ -729,6 +870,101 @@ void main() {
 
     final auth = AuthProvider(FakeAuthRepo());
     await auth.login('admin@gmail.com', 'fresas123');
+    final repo = FakeProduccionRepo()
+      ..listadoPendiente = Completer<List<ProduccionEntity>>();
+
+    await tester.pumpWidget(
+      _wrap(
+        child: const Scaffold(body: ProduccionScreen()),
+        providers: _allProviders(
+          authProvider: auth,
+          produccionProvider: ProduccionProvider(repo),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    repo.listadoPendiente!.complete([FakeProduccionRepo._produccion]);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Órdenes de producción'), findsOneWidget);
+    expect(find.textContaining('LOTE-FRES-002'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Producción acota su botón principal con el tema de la app', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    for (final theme in [AppTheme.light(), AppTheme.dark()]) {
+      final auth = AuthProvider(_ProduccionRegistrarAuthRepo());
+      await auth.login('admin@gmail.com', 'fresas123');
+
+      await tester.pumpWidget(
+        _wrap(
+          child: const Scaffold(body: ProduccionScreen()),
+          providers: _allProviders(
+            authProvider: auth,
+            produccionProvider: ProduccionProvider(
+              FakeProduccionRepo()..listaVacia = true,
+            ),
+          ),
+          theme: theme,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final registrar = find.widgetWithText(
+        FilledButton,
+        'Registrar producción',
+      );
+      expect(registrar, findsOneWidget);
+      expect(tester.getSize(registrar).width, greaterThan(0));
+      expect(tester.getSize(registrar).width.isFinite, isTrue);
+      expect(tester.getSize(registrar).height, greaterThan(0));
+      expect(find.text('Sin producciones'), findsOneWidget);
+      final actualizar = find.widgetWithText(FilledButton, 'Actualizar');
+      expect(tester.getSize(actualizar).width, greaterThan(0));
+      expect(tester.getSize(actualizar).width.isFinite, isTrue);
+      expect(tester.getSize(actualizar).height, greaterThan(0));
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  test('ProduccionProvider difiere el primer cambio al microtask', () async {
+    final repo = FakeProduccionRepo()
+      ..listadoPendiente = Completer<List<ProduccionEntity>>();
+    final provider = ProduccionProvider(repo);
+
+    final carga = provider.cargar();
+    expect(provider.loading, isFalse);
+    expect(repo.llamadasListado, 0);
+
+    await Future<void>.delayed(Duration.zero);
+    expect(provider.loading, isTrue);
+    expect(repo.llamadasListado, 1);
+
+    repo.listadoPendiente!.complete([]);
+    await carga;
+    expect(provider.hasLoaded, isTrue);
+    provider.dispose();
+  });
+
+  testWidgets('Producción abre el detalle tras el primer frame', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final auth = AuthProvider(FakeAuthRepo());
+    await auth.login('admin@gmail.com', 'fresas123');
 
     await tester.pumpWidget(
       _wrap(
@@ -740,9 +976,131 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('LOTE-FRES-002').first);
+    await tester.pumpAndSettle();
 
-    expect(find.text('Órdenes de producción'), findsOneWidget);
-    expect(find.textContaining('LOTE-FRES-002'), findsOneWidget);
+    expect(find.text('Producción #1'), findsOneWidget);
+    expect(
+      tester.getSize(find.byType(DraggableScrollableSheet)).width,
+      greaterThan(0),
+    );
+    await tester.tap(find.text('Editar datos'));
+    await tester.pumpAndSettle();
+    expect(find.text('Guardar cambios'), findsOneWidget);
+    final guardarButton = find.widgetWithText(FilledButton, 'Guardar cambios');
+    expect(tester.getSize(guardarButton).width, greaterThan(0));
+    expect(tester.getSize(guardarButton).height, greaterThan(0));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Producción abre el detalle sin errores en ambos temas', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    for (final theme in [ThemeData.light(), ThemeData.dark()]) {
+      final auth = AuthProvider(FakeAuthRepo());
+      await auth.login('admin@gmail.com', 'fresas123');
+      await tester.pumpWidget(
+        _wrap(
+          child: const Scaffold(body: ProduccionScreen()),
+          providers: _allProviders(
+            authProvider: auth,
+            produccionProvider: ProduccionProvider(FakeProduccionRepo()),
+          ),
+          theme: theme,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('LOTE-FRES-002').first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Producción #1'), findsOneWidget);
+      expect(
+        tester.getSize(find.byType(DraggableScrollableSheet)).width,
+        greaterThan(0),
+      );
+      await tester.tap(find.text('Editar datos'));
+      await tester.pumpAndSettle();
+      expect(find.text('Guardar cambios'), findsOneWidget);
+      final guardarButton = find.widgetWithText(
+        FilledButton,
+        'Guardar cambios',
+      );
+      expect(tester.getSize(guardarButton).width, greaterThan(0));
+      expect(tester.getSize(guardarButton).height, greaterThan(0));
+      expect(tester.takeException(), isNull);
+      Navigator.of(tester.element(find.byType(ProduccionScreen))).pop();
+      await tester.pumpAndSettle();
+    }
+  });
+
+  testWidgets('Producción muestra fallback con restricciones sin límites', (
+    tester,
+  ) async {
+    final auth = AuthProvider(FakeAuthRepo());
+    await auth.login('admin@gmail.com', 'fresas123');
+
+    await tester.pumpWidget(
+      _wrap(
+        child: Scaffold(
+          body: SingleChildScrollView(
+            child: SizedBox(width: 700, child: ProduccionScreen()),
+          ),
+        ),
+        providers: _allProviders(
+          authProvider: auth,
+          produccionProvider: ProduccionProvider(FakeProduccionRepo()),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('No se pudo mostrar Producción'), findsOneWidget);
+    expect(find.text('Reintentar'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Producción muestra vacío y error con acción de reintento', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final auth = AuthProvider(FakeAuthRepo());
+    await auth.login('admin@gmail.com', 'fresas123');
+    final repo = FakeProduccionRepo()..listaVacia = true;
+
+    await tester.pumpWidget(
+      _wrap(
+        child: const Scaffold(body: ProduccionScreen()),
+        providers: _allProviders(
+          authProvider: auth,
+          produccionProvider: ProduccionProvider(repo),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Sin producciones'), findsOneWidget);
+    expect(find.text('Actualizar'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    repo.fallarListado = true;
+    await tester.tap(find.text('Actualizar'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('No se pudieron cargar las órdenes'), findsOneWidget);
+    expect(
+      find.textContaining('Servidor de prueba no disponible'),
+      findsOneWidget,
+    );
+    expect(find.text('Reintentar'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -760,7 +1118,10 @@ void main() {
     await tester.pumpWidget(
       _wrap(
         child: const HomeScreen(),
-        providers: _allProviders(authProvider: auth),
+        providers: _allProviders(
+          authProvider: auth,
+          produccionProvider: ProduccionProvider(FakeProduccionRepo()),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -771,6 +1132,58 @@ void main() {
     expect(find.text('Productos'), findsNothing);
     expect(find.text('Clientes'), findsNothing);
     expect(find.text('Usuarios'), findsNothing);
+
+    await tester.tap(find.text('Producción'));
+    await tester.pumpAndSettle();
+    expect(find.text('Órdenes de producción'), findsOneWidget);
+    expect(find.textContaining('LOTE-FRES-002'), findsOneWidget);
+    expect(
+      tester.getSize(find.byType(ProduccionScreen)).height,
+      greaterThan(500),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Home deja visible carga y vacío al abrir Producción en web', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final auth = AuthProvider(FakeAuthRepo());
+    await auth.login('admin@gmail.com', 'fresas123');
+    final repo = FakeProduccionRepo()
+      ..listadoPendiente = Completer<List<ProduccionEntity>>();
+    final produccion = ProduccionProvider(repo);
+
+    await tester.pumpWidget(
+      _wrap(
+        child: const HomeScreen(),
+        providers: _allProviders(
+          authProvider: auth,
+          produccionProvider: produccion,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Producción'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('Órdenes de producción'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(
+      tester.getSize(find.byType(ProduccionScreen)).height,
+      greaterThan(0),
+    );
+    expect(tester.takeException(), isNull);
+
+    repo.listadoPendiente!.complete([]);
+    await tester.pumpAndSettle();
+    expect(find.text('Sin producciones'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Ventas carga clientes y conserva catálogo al editar la orden', (
@@ -805,6 +1218,16 @@ void main() {
     expect(find.text('Catálogo de fresas'), findsOneWidget);
     expect(find.text('Calibre 3 · Congelada · Bandeja 3 kg'), findsOneWidget);
     expect(find.text('Sin stock disponible'), findsOneWidget);
+    final sinLotesCard = find
+        .ancestor(
+          of: find.text('No hay lotes reales con stock disponible para venta.'),
+          matching: find.byType(Card),
+        )
+        .first;
+    expect(
+      find.descendant(of: sinLotesCard, matching: find.byType(IconButton)),
+      findsNothing,
+    );
     expect(find.text('Orden activa'), findsOneWidget);
     expect(find.textContaining('Lote LOTE-001'), findsOneWidget);
 
@@ -939,18 +1362,19 @@ void main() {
     'LoginScreen con credenciales válidas navega a HomeScreen con Dashboard primero',
     (tester) async {
       await tester.pumpWidget(
-        _wrap(child: const LoginScreen(), providers: _allProviders()),
+        _wrap(
+          child: Builder(builder: FresasApp.buildLoginStatic),
+          providers: _allProviders(),
+          navigatorKey: FresasApp.navigatorKey,
+        ),
       );
 
       await tester.enterText(
-        find.widgetWithText(TextFormField, 'Correo'),
+        find.byType(TextFormField).first,
         'admin@gmail.com',
       );
-      await tester.enterText(
-        find.widgetWithText(TextFormField, 'Contraseña'),
-        'fresas123',
-      );
-      await tester.tap(find.text('Ingresar'));
+      await tester.enterText(find.byType(TextFormField).last, 'fresas123');
+      await tester.tap(find.text('Ingresar al sistema'));
       await tester.pumpAndSettle();
 
       // HomeScreen visible

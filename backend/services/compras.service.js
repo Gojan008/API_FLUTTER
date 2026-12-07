@@ -46,9 +46,9 @@ async function crearLote(id_compra, id_detalle_compra, body) {
       { status: 400 }
     );
   }
-  if (!['Bulto','Caja','Bolsa'].includes(tipo_empaque)) {
+  if (!['Bulto','Caja','Bolsa','Canastilla','Granel'].includes(tipo_empaque)) {
     throw Object.assign(
-      new Error('tipo_empaque debe ser Bulto, Caja o Bolsa.'), { status: 400 }
+      new Error('tipo_empaque debe ser Bulto, Caja, Bolsa, Canastilla o Granel.'), { status: 400 }
     );
   }
   // Verificar que el detalle pertenece a la compra

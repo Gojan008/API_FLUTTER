@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/api_client.dart';
 import '../../../core/auth_validators.dart';
-import '../../../core/theme/app_colors.dart';
 
 class LoginForm extends StatefulWidget {
   final Future<String?> Function(String email, String password) onSubmit;
@@ -82,51 +81,52 @@ class _LoginFormState extends State<LoginForm> {
     _passwordFocus.requestFocus();
   }
 
-  InputDecoration _buildDecoration({required String hint, Widget? suffixIcon}) {
+  InputDecoration _buildDecoration({
+    required String hint,
+    required ColorScheme colors,
+    Widget? suffixIcon,
+  }) {
     return InputDecoration(
       hintText: hint,
-      hintStyle: const TextStyle(color: AppColors.textSecondary, fontSize: 15),
+      hintStyle: TextStyle(color: colors.onSurfaceVariant, fontSize: 15),
       filled: true,
-      fillColor: AppColors.cardSurface,
+      fillColor: colors.surfaceContainerLow,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
       suffixIcon: suffixIcon,
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: AppColors.borderLight, width: 1.2),
+        borderSide: BorderSide(color: colors.outlineVariant, width: 1.2),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(
-          color: AppColors.strawberryRedFocus,
-          width: 1.6,
-        ),
+        borderSide: BorderSide(color: colors.primary, width: 1.6),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Colors.redAccent, width: 1.4),
+        borderSide: BorderSide(color: colors.error, width: 1.4),
       ),
       focusedErrorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Colors.redAccent, width: 1.6),
+        borderSide: BorderSide(color: colors.error, width: 1.6),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Form(
       key: _formKey,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
+          Text(
             'CORREO ELECTRÓNICO',
-            style: TextStyle(
+            style: const TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w700,
               letterSpacing: 0.6,
-              color: AppColors.textSecondary,
-            ),
+            ).copyWith(color: colors.onSurfaceVariant),
           ),
           const SizedBox(height: 8),
           AnimatedContainer(
@@ -134,9 +134,9 @@ class _LoginFormState extends State<LoginForm> {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(14),
               boxShadow: _emailFocus.hasFocus
-                  ? const [
+                  ? [
                       BoxShadow(
-                        color: AppColors.strawberryHalo,
+                        color: colors.tertiary.withValues(alpha: 0.12),
                         blurRadius: 0,
                         spreadRadius: 3.5,
                       ),
@@ -148,12 +148,15 @@ class _LoginFormState extends State<LoginForm> {
               focusNode: _emailFocus,
               keyboardType: TextInputType.emailAddress,
               textInputAction: TextInputAction.next,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 16,
-                color: AppColors.textPrimary,
+                color: colors.onSurface,
                 fontWeight: FontWeight.w500,
               ),
-              decoration: _buildDecoration(hint: 'admin@fresas.com'),
+              decoration: _buildDecoration(
+                hint: 'admin@fresas.com',
+                colors: colors,
+              ),
               validator: (value) {
                 if (value == null || value.trim().isEmpty) {
                   return 'Ingresa tu correo electrónico';
@@ -163,14 +166,13 @@ class _LoginFormState extends State<LoginForm> {
             ),
           ),
           const SizedBox(height: 18),
-          const Text(
+          Text(
             'CONTRASEÑA',
-            style: TextStyle(
+            style: const TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w700,
               letterSpacing: 0.6,
-              color: AppColors.textSecondary,
-            ),
+            ).copyWith(color: colors.onSurfaceVariant),
           ),
           const SizedBox(height: 8),
           AnimatedContainer(
@@ -178,9 +180,9 @@ class _LoginFormState extends State<LoginForm> {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(14),
               boxShadow: _passwordFocus.hasFocus
-                  ? const [
+                  ? [
                       BoxShadow(
-                        color: AppColors.strawberryHalo,
+                        color: colors.tertiary.withValues(alpha: 0.12),
                         blurRadius: 0,
                         spreadRadius: 3.5,
                       ),
@@ -193,18 +195,16 @@ class _LoginFormState extends State<LoginForm> {
               obscureText: _obscurePassword,
               textInputAction: TextInputAction.done,
               onFieldSubmitted: (_) => _handleLogin(),
-              style: const TextStyle(
-                fontSize: 16,
-                color: AppColors.textPrimary,
-              ),
+              style: TextStyle(fontSize: 16, color: colors.onSurface),
               decoration: _buildDecoration(
                 hint: '••••••••',
+                colors: colors,
                 suffixIcon: IconButton(
                   icon: Icon(
                     _obscurePassword
                         ? Icons.visibility_outlined
                         : Icons.visibility_off_outlined,
-                    color: AppColors.textSecondary,
+                    color: colors.onSurfaceVariant,
                     size: 20,
                   ),
                   onPressed: () {
@@ -225,23 +225,19 @@ class _LoginFormState extends State<LoginForm> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
-                color: const Color(0xFFFDECEC),
+                color: colors.errorContainer,
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFFF5C2C7)),
+                border: Border.all(color: colors.error),
               ),
               child: Row(
                 children: [
-                  const Icon(
-                    Icons.error_outline,
-                    color: Colors.redAccent,
-                    size: 18,
-                  ),
+                  Icon(Icons.error_outline, color: colors.error, size: 18),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       _errorMessage ?? '',
-                      style: const TextStyle(
-                        color: Color(0xFFB02A37),
+                      style: TextStyle(
+                        color: colors.onErrorContainer,
                         fontSize: 13,
                         fontWeight: FontWeight.w500,
                       ),
@@ -257,23 +253,23 @@ class _LoginFormState extends State<LoginForm> {
             child: ElevatedButton(
               onPressed: _isLoading ? null : _handleLogin,
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.strawberryRed,
-                foregroundColor: Colors.white,
-                disabledBackgroundColor: AppColors.strawberryRed.withValues(
-                  alpha: 0.6,
-                ),
+                backgroundColor: colors.tertiary,
+                foregroundColor: colors.onTertiary,
+                disabledBackgroundColor: colors.tertiary.withValues(alpha: 0.6),
                 elevation: 0,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
               ),
               child: _isLoading
-                  ? const SizedBox(
+                  ? SizedBox(
                       width: 22,
                       height: 22,
                       child: CircularProgressIndicator(
                         strokeWidth: 2.4,
-                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          colors.onTertiary,
+                        ),
                       ),
                     )
                   : const Text(
@@ -292,11 +288,7 @@ class _LoginFormState extends State<LoginForm> {
                 onPressed: _isLoading ? null : widget.onForgotPassword,
                 child: const Text(
                   '¿Olvidaste tu contraseña?',
-                  style: TextStyle(
-                    color: AppColors.strawberryRed,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
                 ),
               ),
             ),
@@ -306,33 +298,33 @@ class _LoginFormState extends State<LoginForm> {
             alignment: WrapAlignment.center,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              const Text(
+              Text(
                 'Demo: ',
-                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
               ),
               _DemoLink(
                 email: 'admin@fresas.com',
                 onTap: () => _fillDemoEmail('admin@fresas.com'),
               ),
-              const Text(
+              Text(
                 ' · ',
-                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
               ),
               _DemoLink(
                 email: 'admin@gmail.com',
                 onTap: () => _fillDemoEmail('admin@gmail.com'),
               ),
-              const Text(
+              Text(
                 ' · ',
-                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
               ),
               _DemoLink(
                 email: 'ventas@fresas.com',
                 onTap: () => _fillDemoEmail('ventas@fresas.com'),
               ),
-              const Text(
+              Text(
                 ' · ',
-                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
               ),
               _DemoLink(
                 email: 'operario@fresas.com',
@@ -354,15 +346,13 @@ class _DemoLink extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.onSurfaceVariant;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(4),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 2),
-        child: Text(
-          email,
-          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-        ),
+        child: Text(email, style: TextStyle(fontSize: 12, color: color)),
       ),
     );
   }
