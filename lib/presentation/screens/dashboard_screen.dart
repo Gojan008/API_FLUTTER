@@ -39,7 +39,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget build(BuildContext context) {
     final prov = context.watch<DashboardProvider>();
     final r = prov.resumen;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
 
     if (prov.loading) {
       return const FoLoadingState(label: 'Cargando dashboard…');
@@ -55,7 +57,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
 
     return RefreshIndicator(
-      color: ForesasColors.verdeOscuro,
+      color: cs.primary,
       onRefresh: () => context.read<DashboardProvider>().cargarResumen(),
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
@@ -91,9 +93,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               trailing: TextButton.icon(
                 icon: const Icon(Icons.date_range_outlined, size: 15),
                 label: const Text('Reporte'),
-                style: TextButton.styleFrom(
-                  foregroundColor: ForesasColors.verdeOscuro,
-                ),
+                style: TextButton.styleFrom(foregroundColor: cs.primary),
                 onPressed: _abrirReporte,
               ),
             ),
@@ -109,8 +109,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
               vendible: r.stockFresca.vendible,
               vencido: r.stockFresca.vencido,
               unidad: 'kg',
-              color: ForesasColors.verdeNatural,
-              colorFondo: const Color(0xFFD6EDDA),
+              color: cs.secondary,
+              colorFondo: cs.secondaryContainer,
               icon: Icons.eco_outlined,
             ),
             _StockCard(
@@ -118,8 +118,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
               vendible: r.stockCongelada.vendible,
               vencido: r.stockCongelada.vencido,
               unidad: 'bol.',
-              color: const Color(0xFF1565C0),
-              colorFondo: const Color(0xFFBBDEFB),
+              color: cs.tertiary,
+              colorFondo: cs.tertiaryContainer,
               icon: Icons.ac_unit,
             ),
           ),
@@ -148,7 +148,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
           // ── 7. Producción reciente ───────────────────────────
           if (r.produccionReciente.isNotEmpty) ...[
             const FoSectionHeader(title: 'Producción reciente'),
-            ...r.produccionReciente.map(_produccionTile),
+            ...r.produccionReciente.map(
+              (produccion) => _produccionTile(context, produccion),
+            ),
             const SizedBox(height: 14),
           ],
 
@@ -167,15 +169,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     width: 36,
                     height: 36,
                     decoration: BoxDecoration(
-                      color: ForesasColors.verdeOscuroContainer,
+                      color: cs.primaryContainer,
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Center(
                       child: Text(
                         '${e.key + 1}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontWeight: FontWeight.w700,
-                          color: ForesasColors.verdeOscuro,
+                          color: cs.primary,
                         ),
                       ),
                     ),
@@ -189,10 +191,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     p.presentacion,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: ForesasColors.textoSecundario,
-                    ),
+                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
                   ),
                   trailing: SizedBox(
                     width: 76,
@@ -212,10 +211,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
           // ── 9. Alertas stock bajo ────────────────────────────
           if (r.alertasStockBajo.isNotEmpty) ...[
-            FoSectionHeader(
-              title: 'Stock bajo',
-              color: ForesasColors.rosaFresa,
-            ),
+            FoSectionHeader(title: 'Stock bajo', color: cs.tertiary),
             ...r.alertasStockBajo.map(
               (a) => Card(
                 child: ListTile(
@@ -227,12 +223,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     width: 36,
                     height: 36,
                     decoration: BoxDecoration(
-                      color: ForesasColors.rosaFresaContainer,
+                      color: cs.tertiaryContainer,
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.warning_amber,
-                      color: ForesasColors.rosaFresa,
+                      color: cs.tertiary,
                       size: 20,
                     ),
                   ),
@@ -240,10 +236,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   subtitle: Text(
                     'Stock: ${a.stockVendible.toStringAsFixed(1)}'
                     ' / mín: ${a.stockMinimo.toStringAsFixed(1)}',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: ForesasColors.textoSecundario,
-                    ),
+                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
                   ),
                 ),
               ),
@@ -253,9 +246,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
           // ── 10. Lotes próximos a vencer ──────────────────────
           if (r.alertasVencimiento.isNotEmpty) ...[
-            const FoSectionHeader(
+            FoSectionHeader(
               title: 'Próximos a vencer',
-              color: Color(0xFF8B4F00),
+              color: ForesasModuleColors.enProceso(isDark),
             ),
             ...r.alertasVencimiento.map(
               (a) => Card(
@@ -268,29 +261,28 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     width: 36,
                     height: 36,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFFE0B2),
+                      color: isDark
+                          ? const Color(0xFF46391F)
+                          : const Color(0xFFFFF2D6),
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.access_time,
-                      color: Color(0xFF8B4F00),
+                      color: ForesasModuleColors.enProceso(isDark),
                       size: 20,
                     ),
                   ),
                   title: Text(a.numeroLote),
                   subtitle: Text(
                     '${a.nombreCategoria} · ${a.nombreUbicacion}',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: ForesasColors.textoSecundario,
-                    ),
+                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
                   ),
                   trailing: SizedBox(
                     width: 72,
                     child: Text(
                       '${a.diasRestantes} día(s)',
-                      style: const TextStyle(
-                        color: Color(0xFF8B4F00),
+                      style: TextStyle(
+                        color: ForesasModuleColors.enProceso(isDark),
                         fontWeight: FontWeight.w700,
                       ),
                       textAlign: TextAlign.end,
@@ -308,12 +300,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   // ── Helpers de UI ────────────────────────────────────────────
-  Widget _produccionTile(ProduccionRecienteEntity p) {
+  Widget _produccionTile(BuildContext context, ProduccionRecienteEntity p) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final color = p.estado == 'Finalizada'
-        ? ForesasColors.verdeOscuro
+        ? ForesasModuleColors.completado(isDark)
         : p.estado == 'En proceso'
-        ? const Color(0xFF8B4F00)
-        : ForesasColors.textoSecundario;
+        ? ForesasModuleColors.enProceso(isDark)
+        : theme.colorScheme.onSurfaceVariant;
     return Card(
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
@@ -321,12 +315,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
           width: 36,
           height: 36,
           decoration: BoxDecoration(
-            color: ForesasColors.verdeOscuroContainer,
+            color: theme.colorScheme.primaryContainer,
             borderRadius: BorderRadius.circular(8),
           ),
-          child: const Icon(
+          child: Icon(
             Icons.blender_outlined,
-            color: ForesasColors.verdeOscuro,
+            color: theme.colorScheme.primary,
             size: 20,
           ),
         ),
@@ -360,9 +354,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
               Text(
                 p.unidadMedida,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
-                  color: ForesasColors.textoSecundario,
+                  color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
             ],
@@ -418,6 +412,7 @@ class _GraficaPeriodos extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     final datos = [
       _PeriodoDato(PeriodoDashboard.dia, 'Hoy', resumen.ventasDia),
       _PeriodoDato(PeriodoDashboard.semana, 'Semana', resumen.ventasSemana),
@@ -440,6 +435,9 @@ class _GraficaPeriodos extends StatelessWidget {
                 painter: _PeriodoBarPainter(
                   valores: datos.map((dato) => dato.resumen.importe).toList(),
                   seleccionado: seleccionado,
+                  primaryColor: cs.primary,
+                  secondaryColor: cs.secondary,
+                  gridColor: cs.onSurfaceVariant.withAlpha(35),
                 ),
               ),
             ),
@@ -466,15 +464,15 @@ class _GraficaPeriodos extends StatelessWidget {
                                   ? FontWeight.w700
                                   : FontWeight.w400,
                               color: selected
-                                  ? ForesasColors.verdeOscuro
-                                  : ForesasColors.textoSecundario,
+                                  ? cs.primary
+                                  : cs.onSurfaceVariant,
                             ),
                           ),
                           Text(
                             '${dato.resumen.cantidad} ventas',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 10,
-                              color: ForesasColors.textoSecundario,
+                              color: cs.onSurfaceVariant,
                             ),
                           ),
                           FittedBox(
@@ -486,9 +484,7 @@ class _GraficaPeriodos extends StatelessWidget {
                                 fontWeight: selected
                                     ? FontWeight.w700
                                     : FontWeight.w500,
-                                color: selected
-                                    ? ForesasColors.verdeOscuro
-                                    : null,
+                                color: selected ? cs.primary : null,
                               ),
                             ),
                           ),
@@ -509,8 +505,17 @@ class _GraficaPeriodos extends StatelessWidget {
 class _PeriodoBarPainter extends CustomPainter {
   final List<double> valores;
   final int seleccionado;
+  final Color primaryColor;
+  final Color secondaryColor;
+  final Color gridColor;
 
-  const _PeriodoBarPainter({required this.valores, required this.seleccionado});
+  const _PeriodoBarPainter({
+    required this.valores,
+    required this.seleccionado,
+    required this.primaryColor,
+    required this.secondaryColor,
+    required this.gridColor,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -520,7 +525,7 @@ class _PeriodoBarPainter extends CustomPainter {
     final slotWidth = size.width / valores.length;
     final barWidth = slotWidth * 0.46;
     final grid = Paint()
-      ..color = ForesasColors.textoSecundario.withAlpha(35)
+      ..color = gridColor
       ..strokeWidth = 1;
     for (var i = 0; i < 4; i++) {
       final y = plotHeight * i / 3;
@@ -542,8 +547,8 @@ class _PeriodoBarPainter extends CustomPainter {
       );
       final paint = Paint()
         ..color = i == seleccionado
-            ? ForesasColors.verdeOscuro
-            : ForesasColors.verdeNatural.withAlpha(170);
+            ? primaryColor
+            : secondaryColor.withAlpha(170);
       canvas.drawRRect(
         RRect.fromRectAndRadius(rect, const Radius.circular(5)),
         paint,
@@ -554,6 +559,9 @@ class _PeriodoBarPainter extends CustomPainter {
   @override
   bool shouldRepaint(_PeriodoBarPainter oldDelegate) =>
       oldDelegate.seleccionado != seleccionado ||
+      oldDelegate.primaryColor != primaryColor ||
+      oldDelegate.secondaryColor != secondaryColor ||
+      oldDelegate.gridColor != gridColor ||
       !listEquals(oldDelegate.valores, valores);
 }
 
@@ -579,13 +587,14 @@ class _GraficaFinancieraState extends State<_GraficaFinanciera> {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     final datos = [
-      ('Ingresos', widget.ingresos, ForesasColors.verdeNatural),
-      ('Costos', widget.costos, ForesasColors.rosaFresa),
+      ('Ingresos', widget.ingresos, cs.secondary),
+      ('Costos', widget.costos, cs.tertiary),
       (
         'Utilidad',
         widget.utilidad,
-        widget.utilidad < 0 ? ForesasColors.rosaFresa : const Color(0xFF1565C0),
+        widget.utilidad < 0 ? cs.tertiary : cs.primary,
       ),
     ];
 
@@ -722,7 +731,7 @@ class _FinancieraBarPainter extends CustomPainter {
       Offset(0, baseline),
       Offset(size.width, baseline),
       Paint()
-        ..color = ForesasColors.textoSecundario.withAlpha(100)
+        ..color = ForesasColors.textSecondaryFor(isDark).withAlpha(100)
         ..strokeWidth = 1.2,
     );
     for (var i = 1; i <= 3; i++) {
@@ -781,11 +790,12 @@ class _GraficaDesgloseState extends State<_GraficaDesglose> {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     final importes = [widget.detal, widget.mayorista];
     final cantidades = [widget.detalCantidad, widget.mayoristaCantidad];
     final total = importes[0] + importes[1];
     final labels = ['Detal', 'Mayorista'];
-    final colores = [ForesasColors.verdeNatural, const Color(0xFF1565C0)];
+    final colores = [cs.primary, cs.tertiary];
 
     return Card(
       child: Padding(
@@ -814,9 +824,9 @@ class _GraficaDesgloseState extends State<_GraficaDesglose> {
                       children: [
                         Text(
                           labels[_seleccionado],
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
-                            color: ForesasColors.textoSecundario,
+                            color: cs.onSurfaceVariant,
                           ),
                         ),
                         FittedBox(
@@ -874,9 +884,9 @@ class _GraficaDesgloseState extends State<_GraficaDesglose> {
                               Text(
                                 '${cantidades[index]} ventas · '
                                 '${_formatCop(importes[index])}',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
-                                  color: ForesasColors.textoSecundario,
+                                  color: cs.onSurfaceVariant,
                                 ),
                               ),
                             ],
@@ -980,16 +990,15 @@ class _SelectorPeriodo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final prov = context.watch<DashboardProvider>();
+    final cs = Theme.of(context).colorScheme;
     final periodos = PeriodoDashboard.values;
     final labels = ['Día', 'Semana', 'Mes', 'Año'];
 
     return Container(
       decoration: BoxDecoration(
-        color: isDark
-            ? Theme.of(context).colorScheme.surfaceContainerLow
-            : ForesasColors.blanco,
+        color: cs.surfaceContainerLow,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFE4EAE5)),
+        border: Border.all(color: cs.outlineVariant),
       ),
       child: Row(
         children: List.generate(periodos.length, (i) {
@@ -1002,9 +1011,7 @@ class _SelectorPeriodo extends StatelessWidget {
                 margin: const EdgeInsets.all(4),
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 decoration: BoxDecoration(
-                  color: selected
-                      ? ForesasColors.verdeOscuro
-                      : Colors.transparent,
+                  color: selected ? cs.primary : Colors.transparent,
                   borderRadius: BorderRadius.circular(7),
                 ),
                 child: Text(
@@ -1013,9 +1020,7 @@ class _SelectorPeriodo extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
-                    color: selected
-                        ? ForesasColors.blanco
-                        : ForesasColors.textoSecundario,
+                    color: selected ? cs.onPrimary : cs.onSurfaceVariant,
                   ),
                 ),
               ),
@@ -1051,6 +1056,7 @@ class _StockCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -1072,10 +1078,7 @@ class _StockCard extends StatelessWidget {
                 children: [
                   Text(
                     label,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: ForesasColors.textoSecundario,
-                    ),
+                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
                   ),
                   const SizedBox(height: 2),
                   Text(
@@ -1089,10 +1092,7 @@ class _StockCard extends StatelessWidget {
                   if (vencido > 0)
                     Text(
                       'Vencido: ${vencido.toStringAsFixed(1)} $unidad',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: ForesasColors.rosaFresa,
-                      ),
+                      style: TextStyle(fontSize: 11, color: cs.tertiary),
                     ),
                 ],
               ),
@@ -1115,6 +1115,7 @@ class _GraficaTendencia extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     if (puntos.isEmpty) {
       return const FoEmptyState(
         icon: Icons.show_chart,
@@ -1133,7 +1134,7 @@ class _GraficaTendencia extends StatelessWidget {
               child: CustomPaint(
                 painter: _LineChartPainter(
                   puntos: puntos,
-                  color: ForesasColors.verdeOscuro,
+                  color: cs.tertiary,
                   isDark: isDark,
                 ),
                 size: const Size(double.infinity, 140),
@@ -1147,10 +1148,7 @@ class _GraficaTendencia extends StatelessWidget {
                 final dia = p.dia.length >= 10 ? p.dia.substring(8, 10) : p.dia;
                 return Text(
                   dia,
-                  style: const TextStyle(
-                    fontSize: 10,
-                    color: ForesasColors.textoSecundario,
-                  ),
+                  style: TextStyle(fontSize: 10, color: cs.onSurfaceVariant),
                 );
               }).toList(),
             ),
@@ -1198,7 +1196,7 @@ class _LineChartPainter extends CustomPainter {
       ..color = color
       ..style = PaintingStyle.fill;
     final dotBg = Paint()
-      ..color = isDark ? const Color(0xFF1C2820) : Colors.white
+      ..color = isDark ? ForesasColors.superficieOscura : Colors.white
       ..style = PaintingStyle.fill;
     final gridPaint = Paint()
       ..color = (isDark ? Colors.white : Colors.black).withAlpha(16)
@@ -1262,6 +1260,7 @@ class _GraficaStock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     final total = fresca + congelada;
     if (total <= 0) return const SizedBox.shrink();
 
@@ -1276,29 +1275,14 @@ class _GraficaStock extends StatelessWidget {
           children: [
             Text(
               'Total: ${total.toStringAsFixed(1)} kg / bol.',
-              style: const TextStyle(
-                fontSize: 12,
-                color: ForesasColors.textoSecundario,
-              ),
+              style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
             ),
             const SizedBox(height: 10),
             // Barra Fresca
-            _barraStock(
-              'Fresca',
-              fresca,
-              pctF,
-              ForesasColors.verdeNatural,
-              'kg',
-            ),
+            _barraStock('Fresca', fresca, pctF, cs.secondary, 'kg'),
             const SizedBox(height: 8),
             // Barra Congelada
-            _barraStock(
-              'Congelada',
-              congelada,
-              pctC,
-              const Color(0xFF1565C0),
-              'bol.',
-            ),
+            _barraStock('Congelada', congelada, pctC, cs.primary, 'bol.'),
           ],
         ),
       ),
@@ -1410,6 +1394,7 @@ class _ReporteFechasSheetState extends State<_ReporteFechasSheet> {
   Widget build(BuildContext context) {
     final prov = context.watch<DashboardProvider>();
     final r = prov.reporte;
+    final cs = Theme.of(context).colorScheme;
 
     return DraggableScrollableSheet(
       expand: false,
@@ -1451,7 +1436,7 @@ class _ReporteFechasSheetState extends State<_ReporteFechasSheet> {
             label: 'Consultar',
             icon: Icons.search,
             loading: prov.loadingReporte,
-            backgroundColor: ForesasColors.verdeOscuro,
+            backgroundColor: cs.primary,
             onPressed: _buscar,
           ),
           const SizedBox(height: 16),
@@ -1494,10 +1479,7 @@ class _ReporteFechasSheetState extends State<_ReporteFechasSheet> {
                   title: Text(p.periodo),
                   subtitle: Text(
                     '${p.cantidadVentas} ventas · D: ${p.ventasDetal} · M: ${p.ventasMayorista}',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: ForesasColors.textoSecundario,
-                    ),
+                    style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
                   ),
                   trailing: SizedBox(
                     width: 100,
@@ -1525,8 +1507,8 @@ class _ReporteFechasSheetState extends State<_ReporteFechasSheet> {
       children: [
         Text(
           l,
-          style: const TextStyle(
-            color: ForesasColors.textoSecundario,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
             fontSize: 13,
           ),
         ),

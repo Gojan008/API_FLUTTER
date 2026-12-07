@@ -12,6 +12,56 @@ import '../providers/cliente_provider.dart';
 import '../providers/auth_provider.dart';
 import '../widgets/widgets.dart';
 
+ThemeData _ventasTheme(BuildContext context) {
+  final theme = Theme.of(context);
+  final isDark = theme.brightness == Brightness.dark;
+  final primary = ForesasModuleColors.ventasPrimary(isDark);
+  final secondary = ForesasModuleColors.ventasSecondary(isDark);
+  final soft = ForesasModuleColors.ventasSoft(isDark);
+  final onPrimary = isDark ? ForesasColors.fondoOscuro : ForesasColors.blanco;
+  final scheme = theme.colorScheme.copyWith(
+    primary: primary,
+    onPrimary: onPrimary,
+    primaryContainer: soft,
+    onPrimaryContainer: isDark
+        ? ForesasColors.textoPrincipalOscuro
+        : const Color(0xFF672B35),
+    secondary: secondary,
+    onSecondary: isDark
+        ? ForesasColors.fondoOscuro
+        : ForesasColors.textoPrincipal,
+    tertiary: secondary,
+    onTertiary: isDark
+        ? ForesasColors.fondoOscuro
+        : ForesasColors.textoPrincipal,
+    tertiaryContainer: soft,
+    error: ForesasModuleColors.cancelada(isDark),
+    errorContainer: isDark
+        ? const Color(0xFF4A2D34)
+        : ForesasModuleColors.ventasFondoApoyo,
+  );
+  return theme.copyWith(
+    colorScheme: scheme,
+    filledButtonTheme: FilledButtonThemeData(
+      style: theme.filledButtonTheme.style?.copyWith(
+        backgroundColor: WidgetStatePropertyAll(primary),
+        foregroundColor: WidgetStatePropertyAll(onPrimary),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: theme.outlinedButtonTheme.style?.copyWith(
+        foregroundColor: WidgetStatePropertyAll(primary),
+        side: WidgetStatePropertyAll<BorderSide?>(BorderSide(color: primary)),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: theme.textButtonTheme.style?.copyWith(
+        foregroundColor: WidgetStatePropertyAll(primary),
+      ),
+    ),
+  );
+}
+
 // ════════════════════════════════════════════════════════════
 // Pantalla de Ventas (POS · Historial)
 // ════════════════════════════════════════════════════════════
@@ -57,39 +107,44 @@ class _VentasScreenState extends State<VentasScreen>
     final canRegistrar = auth.puede('Ventas', 'Registrar');
     final canAnular = auth.puede('Ventas', 'Anular');
     final canEditar = auth.puede('Ventas', 'Editar');
+    final theme = _ventasTheme(context);
+    final cs = theme.colorScheme;
 
-    return Column(
-      children: [
-        TabBar(
-          controller: _tab,
-          indicatorColor: ForesasColors.verdeOscuro,
-          labelColor: ForesasColors.verdeOscuro,
-          unselectedLabelColor: ForesasColors.textoSecundario,
-          tabs: const [
-            Tab(icon: Icon(Icons.list_alt_outlined), text: 'Historial'),
-            Tab(
-              icon: Icon(Icons.add_shopping_cart_outlined),
-              text: 'Registrar',
-            ),
-          ],
-        ),
-        Expanded(
-          child: TabBarView(
+    return Theme(
+      data: theme,
+      child: Column(
+        children: [
+          TabBar(
             controller: _tab,
-            physics: const NeverScrollableScrollPhysics(),
-            children: [
-              _HistorialTab(canAnular: canAnular, canEditar: canEditar),
-              canRegistrar
-                  ? const _PosTab()
-                  : const FoEmptyState(
-                      icon: Icons.lock_outline,
-                      title: 'Sin permiso',
-                      subtitle: 'No tienes permiso para registrar ventas.',
-                    ),
+            indicatorColor: cs.primary,
+            labelColor: cs.primary,
+            unselectedLabelColor: cs.onSurfaceVariant,
+            tabs: const [
+              Tab(icon: Icon(Icons.list_alt_outlined), text: 'Historial'),
+              Tab(
+                icon: Icon(Icons.add_shopping_cart_outlined),
+                text: 'Registrar',
+              ),
             ],
           ),
-        ),
-      ],
+          Expanded(
+            child: TabBarView(
+              controller: _tab,
+              physics: const NeverScrollableScrollPhysics(),
+              children: [
+                _HistorialTab(canAnular: canAnular, canEditar: canEditar),
+                canRegistrar
+                    ? const _PosTab()
+                    : const FoEmptyState(
+                        icon: Icons.lock_outline,
+                        title: 'Sin permiso',
+                        subtitle: 'No tienes permiso para registrar ventas.',
+                      ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -408,9 +463,11 @@ class _PosTabState extends State<_PosTab> {
                           overflow: TextOverflow.ellipsis,
                         ),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: ForesasColors.verdeOscuro,
-                          side: const BorderSide(
-                            color: ForesasColors.verdeOscuro,
+                          foregroundColor: Theme.of(context)
+                              .colorScheme
+                              .primary,
+                          side: BorderSide(
+                            color: Theme.of(context).colorScheme.primary,
                           ),
                           minimumSize: const Size.fromHeight(38),
                           padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -539,14 +596,14 @@ class _PosTabState extends State<_PosTab> {
 
     return Column(
       children: [
-        const Padding(
+        Padding(
           padding: EdgeInsets.fromLTRB(12, 8, 12, 4),
           child: Row(
             children: [
               Icon(
                 Icons.inventory_2_outlined,
                 size: 18,
-                color: ForesasColors.verdeOscuro,
+                color: Theme.of(context).colorScheme.primary,
               ),
               SizedBox(width: 6),
               Text(
@@ -638,10 +695,10 @@ class _PosTabState extends State<_PosTab> {
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
           child: Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.shopping_cart_outlined,
                 size: 18,
-                color: ForesasColors.verdeOscuro,
+                color: Theme.of(context).colorScheme.primary,
               ),
               const SizedBox(width: 6),
               const Expanded(
@@ -652,9 +709,9 @@ class _PosTabState extends State<_PosTab> {
               ),
               Text(
                 '${items.length} ${items.length == 1 ? 'ítem' : 'ítems'}',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
-                  color: ForesasColors.textoSecundario,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
             ],
@@ -665,13 +722,13 @@ class _PosTabState extends State<_PosTab> {
             padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
             children: [
               if (items.isEmpty)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.symmetric(vertical: 12),
                   child: Text(
                     'Añade uno o varios lotes desde el catálogo.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      color: ForesasColors.textoSecundario,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                       fontSize: 12,
                     ),
                   ),
@@ -708,28 +765,36 @@ class _PosTabState extends State<_PosTab> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
+        Text(
           'Pago',
           style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w700,
-            color: ForesasColors.verdeOscuro,
+            color: Theme.of(context).colorScheme.primary,
           ),
         ),
         const SizedBox(height: 8),
         if (_carrito.isNotEmpty) ...[
           _fila('Subtotal', _subtotal),
           if (_descVal > 0)
-            _fila('Descuento', -_descVal, color: ForesasColors.rosaFresa),
+            _fila(
+              'Descuento',
+              -_descVal,
+              color: Theme.of(context).colorScheme.tertiary,
+            ),
           if (_ivaVal > 0)
-            _fila('IVA (19%)', _ivaVal, color: ForesasColors.verdeNatural),
+            _fila(
+              'IVA (19%)',
+              _ivaVal,
+              color: Theme.of(context).colorScheme.secondary,
+            ),
           const Divider(height: 12),
           _fila(
             'Total a pagar',
             _total,
             bold: true,
             fontSize: 16,
-            color: ForesasColors.verdeOscuro,
+            color: Theme.of(context).colorScheme.primary,
           ),
           const SizedBox(height: 8),
         ],
@@ -743,7 +808,7 @@ class _PosTabState extends State<_PosTab> {
             style: const TextStyle(fontSize: 13),
           ),
           value: _aplicarIva,
-          activeThumbColor: ForesasColors.verdeOscuro,
+          activeThumbColor: Theme.of(context).colorScheme.primary,
           onChanged: (value) => setState(() => _aplicarIva = value),
         ),
         FoTextField(
@@ -785,7 +850,7 @@ class _PosTabState extends State<_PosTab> {
           label: 'Registrar venta',
           icon: Icons.receipt_long,
           loading: ventaProvider.loading,
-          backgroundColor: ForesasColors.verdeOscuro,
+          backgroundColor: Theme.of(context).colorScheme.primary,
           onPressed: _registrarVenta,
         ),
       ],
@@ -862,7 +927,7 @@ class _ProductoLotesCard extends StatelessWidget {
                   width: 32,
                   height: 32,
                   decoration: BoxDecoration(
-                    color: ForesasColors.verdeOscuroContainer,
+                    color: Theme.of(context).colorScheme.primaryContainer,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Icon(
@@ -870,7 +935,7 @@ class _ProductoLotesCard extends StatelessWidget {
                         ? Icons.eco_outlined
                         : Icons.ac_unit,
                     size: 18,
-                    color: ForesasColors.verdeOscuro,
+                    color: Theme.of(context).colorScheme.primary,
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -894,9 +959,9 @@ class _ProductoLotesCard extends StatelessWidget {
                                   '${stock.unidadMedida} disponibles'
                             : 'Sin stock disponible'
                                   '${cantidadEnOrden > 0 ? ' · En orden: ${cantidadEnOrden.toStringAsFixed(1)}' : ''}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
-                          color: ForesasColors.textoSecundario,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ],
@@ -917,12 +982,12 @@ class _ProductoLotesCard extends StatelessWidget {
                 if (snapshot.hasError) {
                   return Row(
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Text(
                           'No se pudieron cargar los lotes.',
                           style: TextStyle(
                             fontSize: 12,
-                            color: ForesasColors.rosaFresa,
+                            color: Theme.of(context).colorScheme.tertiary,
                           ),
                         ),
                       ),
@@ -937,11 +1002,11 @@ class _ProductoLotesCard extends StatelessWidget {
                     .where((lote) => lote.cantidadDisponible > 0)
                     .toList();
                 if (disponibles.isEmpty) {
-                  return const Text(
+                  return Text(
                     'No hay lotes reales con stock disponible para venta.',
                     style: TextStyle(
                       fontSize: 12,
-                      color: ForesasColors.textoSecundario,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   );
                 }
@@ -964,9 +1029,11 @@ class _ProductoLotesCard extends StatelessWidget {
                           if (lote.nombreUbicacion.isNotEmpty)
                             Text(
                               lote.nombreUbicacion,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 10,
-                                color: ForesasColors.textoSecundario,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
                               ),
                             ),
                           if (onAgregar != null)
@@ -987,11 +1054,13 @@ class _ProductoLotesCard extends StatelessWidget {
                               ],
                             )
                           else
-                            const Text(
+                            Text(
                               'Cargando precio del producto…',
                               style: TextStyle(
                                 fontSize: 11,
-                                color: ForesasColors.textoSecundario,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
                               ),
                             ),
                         ],
@@ -1054,9 +1123,9 @@ class _OrdenItemCard extends StatelessWidget {
               '${item.cantidad.toStringAsFixed(2)} × '
               '\$${precio.toStringAsFixed(0)} = '
               '\$${(item.cantidad * precio).toStringAsFixed(0)}',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11,
-                color: ForesasColors.textoSecundario,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
             const SizedBox(height: 4),
@@ -1238,8 +1307,8 @@ class _VentaTile extends StatelessWidget {
           height: 40,
           decoration: BoxDecoration(
             color: anulada
-                ? ForesasColors.rosaFresaContainer
-                : ForesasColors.verdeOscuroContainer,
+                ? Theme.of(context).colorScheme.tertiaryContainer
+                : Theme.of(context).colorScheme.primaryContainer,
             borderRadius: BorderRadius.circular(10),
           ),
           child: Center(
@@ -1249,8 +1318,8 @@ class _VentaTile extends StatelessWidget {
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
                 color: anulada
-                    ? ForesasColors.rosaFresa
-                    : ForesasColors.verdeOscuro,
+                    ? Theme.of(context).colorScheme.tertiary
+                    : Theme.of(context).colorScheme.primary,
               ),
             ),
           ),
@@ -1260,14 +1329,16 @@ class _VentaTile extends StatelessWidget {
           style: TextStyle(
             fontWeight: FontWeight.w600,
             decoration: anulada ? TextDecoration.lineThrough : null,
-            color: anulada ? ForesasColors.textoSecundario : null,
+            color: anulada
+                ? Theme.of(context).colorScheme.onSurfaceVariant
+                : null,
           ),
         ),
         subtitle: Text(
           '${venta.tipoVenta} · ${venta.fechaVenta.toLocal().toString().substring(0, 16)}',
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 12,
-            color: ForesasColors.textoSecundario,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         ),
         trailing: Column(
@@ -1414,7 +1485,7 @@ class _DetalleVentaSheetState extends State<_DetalleVentaSheet> {
           ),
           FilledButton(
             style: FilledButton.styleFrom(
-              backgroundColor: ForesasColors.rosaFresa,
+              backgroundColor: Theme.of(context).colorScheme.tertiary,
             ),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Eliminar'),
@@ -1503,13 +1574,15 @@ class _DetalleVentaSheetState extends State<_DetalleVentaSheet> {
             const SizedBox(height: 2),
             Text(
               '${v.nombreCliente} · ${v.tipoVenta}',
-              style: const TextStyle(color: ForesasColors.textoSecundario),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
             Text(
               v.fechaVenta.toLocal().toString().substring(0, 16),
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
-                color: ForesasColors.textoSecundario,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
           ],
@@ -1531,9 +1604,9 @@ class _DetalleVentaSheetState extends State<_DetalleVentaSheet> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.inventory_2_outlined,
-                    color: ForesasColors.verdeNatural,
+                    color: Theme.of(context).colorScheme.secondary,
                     size: 20,
                   ),
                   const SizedBox(width: 10),
@@ -1547,9 +1620,11 @@ class _DetalleVentaSheetState extends State<_DetalleVentaSheet> {
                         ),
                         Text(
                           'Lote: ${d.numeroLote}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
-                            color: ForesasColors.textoSecundario,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
                           ),
                         ),
                       ],
@@ -1566,9 +1641,9 @@ class _DetalleVentaSheetState extends State<_DetalleVentaSheet> {
                       Text(
                         '\$${d.precioUnitario.toStringAsFixed(0)} / u',
                         textAlign: TextAlign.end,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
-                          color: ForesasColors.textoSecundario,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),
                       Text(
@@ -1593,7 +1668,7 @@ class _DetalleVentaSheetState extends State<_DetalleVentaSheet> {
         'Total pagado',
         '\$${v.totalPagar.toStringAsFixed(0)}',
         bold: true,
-        color: ForesasColors.verdeOscuro,
+        color: Theme.of(context).colorScheme.primary,
       ),
       if (v.pagos.isNotEmpty) ...[
         const SizedBox(height: 8),
@@ -1603,7 +1678,7 @@ class _DetalleVentaSheetState extends State<_DetalleVentaSheet> {
             dense: true,
             leading: Icon(
               p.metodo == 'Efectivo' ? Icons.money : Icons.account_balance,
-              color: ForesasColors.verdeOscuro,
+              color: Theme.of(context).colorScheme.primary,
             ),
             title: Text(p.metodo),
             subtitle: p.referencia != null ? Text(p.referencia!) : null,
@@ -1669,15 +1744,18 @@ class _DetalleVentaSheetState extends State<_DetalleVentaSheet> {
         ],
       ),
       const SizedBox(height: 4),
-      const Text(
+      Text(
         'El total se recalcula en el servidor.',
-        style: TextStyle(fontSize: 11, color: ForesasColors.textoSecundario),
+        style: TextStyle(
+          fontSize: 11,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
       ),
       const SizedBox(height: 14),
       FoButtonRow(
         confirmLabel: 'Guardar cambios',
         confirmIcon: Icons.save_outlined,
-        confirmColor: ForesasColors.verdeOscuro,
+        confirmColor: Theme.of(context).colorScheme.primary,
         loading: context.watch<VentaProvider>().loading,
         onCancel: () => setState(() => _modoEdicion = false),
         onConfirm: _guardarEdicion,
@@ -1689,7 +1767,10 @@ class _DetalleVentaSheetState extends State<_DetalleVentaSheet> {
     children: [
       // Anulación (solo si está activa)
       if (v.estado && widget.canAnular) ...[
-        FoSectionHeader(title: 'Anular venta', color: ForesasColors.rosaFresa),
+        FoSectionHeader(
+          title: 'Anular venta',
+          color: Theme.of(context).colorScheme.tertiary,
+        ),
         const SizedBox(height: 6),
         FoTextField(
           controller: _motivoCtrl,
@@ -1700,7 +1781,7 @@ class _DetalleVentaSheetState extends State<_DetalleVentaSheet> {
         FoOutlinedButton(
           label: 'Confirmar anulación',
           icon: Icons.cancel_outlined,
-          color: ForesasColors.rosaFresa,
+          color: Theme.of(context).colorScheme.tertiary,
           onPressed: _anular,
         ),
         const SizedBox(height: 10),
@@ -1710,7 +1791,7 @@ class _DetalleVentaSheetState extends State<_DetalleVentaSheet> {
         FoOutlinedButton(
           label: 'Eliminar venta',
           icon: Icons.delete_outline,
-          color: ForesasColors.rosaFresa,
+          color: Theme.of(context).colorScheme.tertiary,
           onPressed: _eliminar,
         ),
         const SizedBox(height: 10),
@@ -1730,7 +1811,7 @@ class _DetalleVentaSheetState extends State<_DetalleVentaSheet> {
           Expanded(
             child: FoFilledButton(
               label: 'Cerrar',
-              backgroundColor: ForesasColors.verdeOscuro,
+              backgroundColor: Theme.of(context).colorScheme.primary,
               onPressed: () => Navigator.pop(context),
             ),
           ),
@@ -1747,8 +1828,8 @@ class _DetalleVentaSheetState extends State<_DetalleVentaSheet> {
         children: [
           Text(
             label,
-            style: const TextStyle(
-              color: ForesasColors.textoSecundario,
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
               fontSize: 13,
             ),
           ),

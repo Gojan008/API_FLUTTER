@@ -199,13 +199,13 @@ class _HomeScreenState extends State<HomeScreen> {
             height: 28,
             margin: const EdgeInsets.only(right: 10),
             decoration: BoxDecoration(
-              color: ForesasColors.verdeOscuro,
+              color: cs.primaryContainer,
               borderRadius: BorderRadius.circular(7),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.local_florist_rounded,
               size: 16,
-              color: Colors.white,
+              color: cs.primary,
             ),
           ),
           Flexible(
@@ -219,7 +219,7 @@ class _HomeScreenState extends State<HomeScreen> {
           PopupMenuButton<int>(
             icon: const Icon(Icons.apps, size: 22),
             tooltip: 'Más módulos',
-            color: Colors.white,
+            color: cs.surface,
             onSelected: (i) => _abrir(i),
             itemBuilder: (_) => secundarios
                 .map(
@@ -227,11 +227,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     value: items.indexOf(m),
                     child: Row(
                       children: [
-                        Icon(
-                          m.icon,
-                          size: 18,
-                          color: ForesasColors.verdeOscuro,
-                        ),
+                        Icon(m.icon, size: 18, color: cs.primary),
                         const SizedBox(width: 10),
                         Text(m.label),
                       ],
@@ -330,6 +326,7 @@ class _RailTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       child: Material(
@@ -345,7 +342,11 @@ class _RailTile extends StatelessWidget {
                 Icon(
                   icon,
                   size: 20,
-                  color: selected ? cs.primary : cs.onSurfaceVariant,
+                  color: selected
+                      ? cs.primary
+                      : isDark
+                      ? ForesasColors.textoSecundarioOscuro
+                      : ForesasColors.seleccionActiva,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -354,7 +355,11 @@ class _RailTile extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
-                      color: selected ? cs.primary : cs.onSurfaceVariant,
+                      color: selected
+                          ? cs.primary
+                          : isDark
+                          ? ForesasColors.textoSecundarioOscuro
+                          : ForesasColors.seleccionActiva,
                     ),
                   ),
                 ),
@@ -424,10 +429,7 @@ class _UserMenuButton extends StatelessWidget {
               ),
               Text(
                 auth.auth?.rol ?? '',
-                style: const TextStyle(
-                  fontSize: 11,
-                  color: ForesasColors.textoSecundario,
-                ),
+                style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
               ),
             ],
           ),

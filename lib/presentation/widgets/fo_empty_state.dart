@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import '../../core/app_theme.dart';
 
 /// Estado vacío genérico (sin datos, sin resultados de búsqueda, etc.).
 class FoEmptyState extends StatelessWidget {
@@ -20,7 +19,8 @@ class FoEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tt = Theme.of(context).textTheme;
+    final theme = Theme.of(context);
+    final tt = theme.textTheme;
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
@@ -28,32 +28,36 @@ class FoEmptyState extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 72, height: 72,
+              width: 72,
+              height: 72,
               decoration: BoxDecoration(
-                color: ForesasColors.verdeOscuroContainer,
+                color: theme.colorScheme.primaryContainer,
                 borderRadius: BorderRadius.circular(20),
               ),
-              child: Icon(icon, size: 36, color: ForesasColors.verdeOscuro),
+              child: Icon(icon, size: 36, color: theme.colorScheme.primary),
             ),
             const SizedBox(height: 16),
-            Text(title,
-                style: tt.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: ForesasColors.textoPrincipal),
-                textAlign: TextAlign.center),
+            Text(
+              title,
+              style: tt.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: theme.colorScheme.onSurface,
+              ),
+              textAlign: TextAlign.center,
+            ),
             if (subtitle != null) ...[
               const SizedBox(height: 6),
-              Text(subtitle!,
-                  style: tt.bodySmall?.copyWith(
-                      color: ForesasColors.textoSecundario),
-                  textAlign: TextAlign.center),
+              Text(
+                subtitle!,
+                style: tt.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+                textAlign: TextAlign.center,
+              ),
             ],
             if (actionLabel != null && onAction != null) ...[
               const SizedBox(height: 20),
-              FilledButton(
-                onPressed: onAction,
-                child: Text(actionLabel!),
-              ),
+              FilledButton(onPressed: onAction, child: Text(actionLabel!)),
             ],
           ],
         ),
@@ -74,14 +78,18 @@ class FoLoadingState extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           CircularProgressIndicator(
-            color: ForesasColors.verdeNatural,
+            color: Theme.of(context).colorScheme.primary,
             strokeWidth: 3,
           ),
           if (label != null) ...[
             const SizedBox(height: 12),
-            Text(label!,
-                style: TextStyle(
-                    color: ForesasColors.textoSecundario, fontSize: 13)),
+            Text(
+              label!,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontSize: 13,
+              ),
+            ),
           ],
         ],
       ),

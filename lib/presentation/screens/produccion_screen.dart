@@ -58,6 +58,48 @@ class _Ubicacion {
   );
 }
 
+ThemeData _produccionTheme(BuildContext context) {
+  final theme = Theme.of(context);
+  final isDark = theme.brightness == Brightness.dark;
+  final primary = ForesasModuleColors.produccionPrimary(isDark);
+  final onPrimary = isDark ? ForesasColors.fondoOscuro : ForesasColors.blanco;
+  final scheme = theme.colorScheme.copyWith(
+    primary: primary,
+    onPrimary: onPrimary,
+    primaryContainer: ForesasModuleColors.produccionSoft(isDark),
+    onPrimaryContainer: isDark
+        ? ForesasColors.textoPrincipalOscuro
+        : ForesasColors.verdeOscuro,
+    secondary: ForesasModuleColors.produccionSecondary(isDark),
+    secondaryContainer: ForesasModuleColors.produccionSupportBackground(isDark),
+    error: ForesasModuleColors.detenido(isDark),
+    errorContainer: isDark
+        ? const Color(0xFF4A2D34)
+        : ForesasColors.rosaFresaContainer,
+  );
+  return theme.copyWith(
+    colorScheme: scheme,
+    filledButtonTheme: FilledButtonThemeData(
+      style: theme.filledButtonTheme.style?.copyWith(
+        minimumSize: const WidgetStatePropertyAll<Size?>(Size(0, 48)),
+        backgroundColor: WidgetStatePropertyAll(primary),
+        foregroundColor: WidgetStatePropertyAll(onPrimary),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: theme.outlinedButtonTheme.style?.copyWith(
+        foregroundColor: WidgetStatePropertyAll(primary),
+        side: WidgetStatePropertyAll<BorderSide?>(BorderSide(color: primary)),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: theme.textButtonTheme.style?.copyWith(
+        foregroundColor: WidgetStatePropertyAll(primary),
+      ),
+    ),
+  );
+}
+
 // ══════════════════════════════════════════════════════════════
 // Pantalla principal
 // ══════════════════════════════════════════════════════════════
@@ -85,10 +127,13 @@ class _ProduccionScreenState extends State<ProduccionScreen> {
       isScrollControlled: true,
       useSafeArea: true,
       constraints: const BoxConstraints(maxWidth: 640),
-      builder: (_) => FractionallySizedBox(
-        widthFactor: 1,
-        heightFactor: 0.92,
-        child: const _NuevaTab(),
+      builder: (_) => Theme(
+        data: _produccionTheme(context),
+        child: FractionallySizedBox(
+          widthFactor: 1,
+          heightFactor: 0.92,
+          child: const _NuevaTab(),
+        ),
       ),
     );
   }
@@ -97,14 +142,7 @@ class _ProduccionScreenState extends State<ProduccionScreen> {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final canRegistrar = auth.puede('Producción', 'Registrar');
-    final theme = Theme.of(context);
-    final productionTheme = theme.copyWith(
-      filledButtonTheme: FilledButtonThemeData(
-        style: theme.filledButtonTheme.style?.copyWith(
-          minimumSize: const WidgetStatePropertyAll<Size?>(Size(0, 48)),
-        ),
-      ),
-    );
+    final productionTheme = _produccionTheme(context);
 
     return Theme(
       data: productionTheme,
@@ -179,8 +217,12 @@ class _ProduccionScreenState extends State<ProduccionScreen> {
                             overflow: TextOverflow.ellipsis,
                           ),
                           style: FilledButton.styleFrom(
-                            backgroundColor: ForesasColors.verdeOscuro,
-                            foregroundColor: Colors.white,
+                            backgroundColor: Theme.of(context)
+                                .colorScheme
+                                .primary,
+                            foregroundColor: Theme.of(context)
+                                .colorScheme
+                                .onPrimary,
                           ),
                         ),
                     ],
@@ -271,9 +313,9 @@ class _HistorialTabState extends State<_HistorialTab> {
         // ── Lista ─────────────────────────────────────────
         Expanded(
           child: prov.loading || !prov.hasLoaded
-              ? const Center(
+              ? Center(
                   child: CircularProgressIndicator(
-                    color: ForesasColors.verdeNatural,
+                    color: Theme.of(context).colorScheme.primary,
                   ),
                 )
               : RefreshIndicator(
@@ -375,12 +417,12 @@ class _ProduccionTile extends StatelessWidget {
                     width: 38,
                     height: 38,
                     decoration: BoxDecoration(
-                      color: ForesasColors.verdeOscuroContainer,
+                      color: Theme.of(context).colorScheme.primaryContainer,
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.blender_outlined,
-                      color: ForesasColors.verdeOscuro,
+                      color: Theme.of(context).colorScheme.primary,
                       size: 20,
                     ),
                   ),
@@ -409,29 +451,35 @@ class _ProduccionTile extends StatelessWidget {
                 spacing: 14,
                 runSpacing: 4,
                 children: [
-                  _dato('Usuario', p.usuario),
-                  _dato('Lote origen', p.numeroLote),
+                  _dato(context, 'Usuario', p.usuario),
+                  _dato(context, 'Lote origen', p.numeroLote),
                   _dato(
+                    context,
                     'Salida',
                     salida.isEmpty ? 'Pendiente de definir' : salida,
                   ),
                   _dato(
+                    context,
                     'Fecha',
                     p.fechaProduccion.toLocal().toString().substring(0, 16),
                   ),
                   _dato(
+                    context,
                     'A procesar',
                     '${p.cantidadAProcesar.toStringAsFixed(1)} kg',
                   ),
                   _dato(
+                    context,
                     'Merma estimada',
                     '${(p.mermaEstimada ?? 0).toStringAsFixed(1)} kg',
                   ),
                   _dato(
+                    context,
                     'Bolsas aprox.',
                     (p.cantidadEstimadaCongelada ?? 0).toStringAsFixed(1),
                   ),
                   _dato(
+                    context,
                     'Merma real',
                     p.merma == null ? '—' : '${p.merma!.toStringAsFixed(1)} kg',
                   ),
@@ -449,19 +497,24 @@ class _ProduccionTile extends StatelessWidget {
       context: context,
       isScrollControlled: true,
       constraints: const BoxConstraints(maxWidth: 640),
-      builder: (_) => FractionallySizedBox(
-        widthFactor: 1,
-        child: _DetalleSheet(idProduccion: idProduccion),
+      builder: (_) => Theme(
+        data: _produccionTheme(context),
+        child: FractionallySizedBox(
+          widthFactor: 1,
+          child: _DetalleSheet(idProduccion: idProduccion),
+        ),
       ),
     );
   }
 
-  Widget _dato(String label, String valor) => Text.rich(
+  Widget _dato(BuildContext context, String label, String valor) => Text.rich(
     TextSpan(
       children: [
         TextSpan(
           text: '$label: ',
-          style: const TextStyle(color: ForesasColors.textoSecundario),
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
         TextSpan(
           text: valor,
@@ -863,12 +916,14 @@ class _DetalleSheetState extends State<_DetalleSheet> {
               const SizedBox(height: 2),
               Text(
                 'Lote: ${p.numeroLote}',
-                style: const TextStyle(color: ForesasColors.textoSecundario),
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
               Text(
                 p.fechaProduccion.toLocal().toString().substring(0, 16),
-                style: const TextStyle(
-                  color: ForesasColors.textoSecundario,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                   fontSize: 12,
                 ),
               ),
@@ -919,9 +974,9 @@ class _DetalleSheetState extends State<_DetalleSheet> {
             (d) => Card(
               child: ListTile(
                 dense: true,
-                leading: const Icon(
+                leading: Icon(
                   Icons.ac_unit,
-                  color: ForesasColors.verdeNatural,
+                  color: Theme.of(context).colorScheme.secondary,
                 ),
                 title: Text(
                   '${d.nombreCategoria} ${d.tipoProducto} · ${d.presentacion}',
@@ -1015,7 +1070,7 @@ class _DetalleSheetState extends State<_DetalleSheet> {
               title: canRegistrar
                   ? 'Registrar detalle de producción #${p.idProduccion}'
                   : 'Finalizar producción #${p.idProduccion}',
-              color: ForesasColors.verdeOscuro,
+              color: Theme.of(context).colorScheme.primary,
             ),
             const SizedBox(height: 4),
             Text(
@@ -1023,8 +1078,8 @@ class _DetalleSheetState extends State<_DetalleSheet> {
                   ? 'Registre la cantidad obtenida para actualizar el inventario.'
                   : '${p.detalle.length} detalle(s) registrado(s). '
                         'Puede agregar más o finalizar la orden.',
-              style: const TextStyle(
-                color: ForesasColors.textoSecundario,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
                 fontSize: 12,
               ),
             ),
@@ -1124,7 +1179,7 @@ class _DetalleSheetState extends State<_DetalleSheet> {
               FoFilledButton(
                 label: 'Finalizar producción',
                 icon: Icons.check_circle_outline,
-                backgroundColor: ForesasColors.verdeOscuro,
+                backgroundColor: Theme.of(context).colorScheme.primary,
                 loading: loading,
                 onPressed: () => _finalizar(
                   double.tryParse(_mermaRealCtrl.text.trim()) ?? 0,
@@ -1156,7 +1211,7 @@ class _DetalleSheetState extends State<_DetalleSheet> {
               icon: canRegistrar
                   ? Icons.add_circle_outline
                   : Icons.check_circle_outline,
-              backgroundColor: ForesasColors.verdeOscuro,
+              backgroundColor: Theme.of(context).colorScheme.primary,
               onPressed: () async {
                 await _cargarDatosFinalizar();
                 if (mounted) setState(() => _modoFinalizar = true);
@@ -1195,8 +1250,8 @@ class _DetalleSheetState extends State<_DetalleSheet> {
       children: [
         Text(
           label,
-          style: const TextStyle(
-            color: ForesasColors.textoSecundario,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
             fontSize: 13,
           ),
         ),
@@ -1283,9 +1338,9 @@ class _ItemSalidaFormState extends State<_ItemSalidaForm> {
               Expanded(
                 child: Text(
                   'Ítem ${widget.congelados.isEmpty ? '' : '(congelado)'}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.w600,
-                    color: ForesasColors.verdeOscuro,
+                    color: Theme.of(context).colorScheme.primary,
                   ),
                 ),
               ),
@@ -1837,7 +1892,7 @@ class _NuevaTabState extends State<_NuevaTab> {
             ),
             const SizedBox(height: 12),
             Card(
-              color: ForesasColors.verdeOscuroContainer,
+              color: Theme.of(context).colorScheme.primaryContainer,
               child: Padding(
                 padding: const EdgeInsets.all(14),
                 child: Column(
@@ -1857,8 +1912,8 @@ class _NuevaTabState extends State<_NuevaTab> {
                       Text(
                         'Presentación: ${productoElegido.nombreCategoria} · '
                         '${productoElegido.presentacion}',
-                        style: const TextStyle(
-                          color: ForesasColors.textoSecundario,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                           fontSize: 12,
                         ),
                       ),

@@ -8,15 +8,93 @@ class ForesasColors {
   static const verdeNatural = Color(0xFF6D9F78);
   static const rosaFresa = Color(0xFFD96876);
   static const fondo = Color(0xFFF6F8F5);
+  static const fondoSecundario = Color(0xFFEEF2ED);
   static const blanco = Color(0xFFFFFFFF);
   static const textoPrincipal = Color(0xFF25342C);
-  static const textoSecundario = Color(0xFF77827B);
+  static const textoSecundario = Color(0xFF7B847E);
+  static const borde = Color(0xFFE4EAE5);
+  static const seleccionActiva = Color(0xFFE4EFE6);
+  static const menuLateral = Color(0xFF244D3D);
 
-  // Variantes derivadas
-  static const verdeOscuroContainer = Color(0xFFCDE8DC);
-  static const rosaFresaContainer = Color(0xFFFFDADD);
-  static const fondoOscuro = Color(0xFF111A15);
-  static const superficieOscura = Color(0xFF1C2820);
+  static const verdeOscuroContainer = seleccionActiva;
+  static const rosaFresaContainer = Color(0xFFFCEDEF);
+  static const fondoOscuro = Color(0xFF151E19);
+  static const fondoSecundarioOscuro = Color(0xFF1B2720);
+  static const superficieOscura = Color(0xFF202D25);
+  static const menuLateralOscuro = Color(0xFF101A14);
+  static const verdePrincipalOscuro = Color(0xFF8DBB91);
+  static const verdeSecundarioOscuro = Color(0xFFA5C5AA);
+  static const rosaFresaOscuro = Color(0xFFF08A96);
+  static const textoPrincipalOscuro = Color(0xFFF2F5F1);
+  static const textoSecundarioOscuro = Color(0xFFA7B3AA);
+  static const bordeOscuro = Color(0xFF344239);
+  static const seleccionActivaOscuro = Color(0xFF2C4435);
+
+  static Color primaryFor(bool isDark) =>
+      isDark ? verdePrincipalOscuro : verdeOscuro;
+  static Color secondaryFor(bool isDark) =>
+      isDark ? verdeSecundarioOscuro : verdeNatural;
+  static Color accentFor(bool isDark) => isDark ? rosaFresaOscuro : rosaFresa;
+  static Color textPrimaryFor(bool isDark) =>
+      isDark ? textoPrincipalOscuro : textoPrincipal;
+  static Color textSecondaryFor(bool isDark) =>
+      isDark ? textoSecundarioOscuro : textoSecundario;
+  static Color selectionFor(bool isDark) =>
+      isDark ? seleccionActivaOscuro : seleccionActiva;
+  static Color borderFor(bool isDark) => isDark ? bordeOscuro : borde;
+}
+
+class ForesasModuleColors {
+  ForesasModuleColors._();
+
+  static const dashboardAccent = ForesasColors.rosaFresa;
+
+  static const produccionPrincipal = Color(0xFF285C43);
+  static const produccionSecundario = Color(0xFF79A982);
+  static const produccionSuave = Color(0xFFC6DFC5);
+  static const produccionFondoApoyo = Color(0xFFE9F3E9);
+  static const produccionCompletado = Color(0xFF2E8B57);
+  static const produccionEnProceso = Color(0xFFE5A93D);
+  static const produccionDetenido = ForesasColors.rosaFresa;
+  static const produccionPendiente = Color(0xFF64748B);
+
+  static const ventasPrincipal = Color(0xFFC94F62);
+  static const ventasSecundario = Color(0xFFE47C89);
+  static const ventasSuave = Color(0xFFF4C3C8);
+  static const ventasFondoApoyo = Color(0xFFFCEDEF);
+  static const ventasCompletada = Color(0xFF2E8B57);
+  static const ventasPendiente = Color(0xFFE5A93D);
+  static const ventasCancelada = Color(0xFFD9485F);
+  static const ventasPorFacturar = Color(0xFF64748B);
+
+  static Color produccionPrimary(bool isDark) =>
+      isDark ? ForesasColors.verdePrincipalOscuro : produccionPrincipal;
+  static Color produccionSecondary(bool isDark) =>
+      isDark ? ForesasColors.verdeSecundarioOscuro : produccionSecundario;
+  static Color produccionSoft(bool isDark) =>
+      isDark ? ForesasColors.seleccionActivaOscuro : produccionSuave;
+  static Color produccionSupportBackground(bool isDark) =>
+      isDark ? ForesasColors.fondoSecundarioOscuro : produccionFondoApoyo;
+
+  static Color ventasPrimary(bool isDark) =>
+      isDark ? ForesasColors.rosaFresaOscuro : ventasPrincipal;
+  static Color ventasSecondary(bool isDark) =>
+      isDark ? const Color(0xFFF4A4AE) : ventasSecundario;
+  static Color ventasSoft(bool isDark) =>
+      isDark ? const Color(0xFF4A2D34) : ventasSuave;
+  static Color ventasSupportBackground(bool isDark) =>
+      isDark ? const Color(0xFF35242A) : ventasFondoApoyo;
+
+  static Color completado(bool isDark) =>
+      isDark ? const Color(0xFF79C99A) : produccionCompletado;
+  static Color enProceso(bool isDark) =>
+      isDark ? const Color(0xFFF0C36E) : produccionEnProceso;
+  static Color detenido(bool isDark) =>
+      isDark ? ForesasColors.rosaFresaOscuro : produccionDetenido;
+  static Color pendiente(bool isDark) =>
+      isDark ? ForesasColors.textoSecundarioOscuro : produccionPendiente;
+  static Color cancelada(bool isDark) =>
+      isDark ? ForesasColors.rosaFresaOscuro : ventasCancelada;
 }
 
 class AppTheme {
@@ -29,35 +107,35 @@ class AppTheme {
       // primario = verde oscuro
       primary: ForesasColors.verdeOscuro,
       onPrimary: ForesasColors.blanco,
-      primaryContainer: ForesasColors.verdeOscuroContainer,
+      primaryContainer: ForesasColors.seleccionActiva,
       onPrimaryContainer: ForesasColors.verdeOscuro,
       // secundario = verde natural
       secondary: ForesasColors.verdeNatural,
-      onSecondary: ForesasColors.blanco,
-      secondaryContainer: const Color(0xFFD6EDDA),
-      onSecondaryContainer: const Color(0xFF1A3D22),
+      onSecondary: ForesasColors.textoPrincipal,
+      secondaryContainer: ForesasColors.fondoSecundario,
+      onSecondaryContainer: ForesasColors.textoPrincipal,
       // terciario = rosa fresa
       tertiary: ForesasColors.rosaFresa,
       onTertiary: ForesasColors.blanco,
-      tertiaryContainer: ForesasColors.rosaFresaContainer,
-      onTertiaryContainer: const Color(0xFF5C1621),
+      tertiaryContainer: ForesasModuleColors.ventasSuave,
+      onTertiaryContainer: ForesasColors.textoPrincipal,
       // errores
-      error: const Color(0xFFBA1A1A),
+      error: ForesasColors.rosaFresa,
       onError: ForesasColors.blanco,
-      errorContainer: const Color(0xFFFFDAD6),
-      onErrorContainer: const Color(0xFF410002),
+      errorContainer: ForesasColors.rosaFresaContainer,
+      onErrorContainer: const Color(0xFF672B35),
       // superficies
       surface: ForesasColors.fondo,
       onSurface: ForesasColors.textoPrincipal,
       surfaceContainerLow: ForesasColors.blanco,
-      surfaceContainer: const Color(0xFFEDF0EB),
-      surfaceContainerHigh: const Color(0xFFE5E9E4),
+      surfaceContainer: ForesasColors.fondoSecundario,
+      surfaceContainerHigh: ForesasColors.seleccionActiva,
       onSurfaceVariant: ForesasColors.textoSecundario,
-      outline: const Color(0xFFB0BAB3),
-      outlineVariant: const Color(0xFFD8DED9),
+      outline: ForesasColors.borde,
+      outlineVariant: ForesasColors.borde,
       scrim: Colors.black,
       inverseSurface: ForesasColors.verdeOscuro,
-      onInverseSurface: ForesasColors.fondo,
+      onInverseSurface: ForesasColors.blanco,
       inversePrimary: ForesasColors.verdeNatural,
     );
 
@@ -68,32 +146,32 @@ class AppTheme {
   static ThemeData dark() {
     final cs = ColorScheme(
       brightness: Brightness.dark,
-      primary: ForesasColors.verdeNatural,
+      primary: ForesasColors.verdePrincipalOscuro,
       onPrimary: ForesasColors.fondoOscuro,
-      primaryContainer: ForesasColors.verdeOscuro,
-      onPrimaryContainer: ForesasColors.verdeOscuroContainer,
-      secondary: const Color(0xFFAAD0B0),
-      onSecondary: const Color(0xFF0F2E18),
-      secondaryContainer: const Color(0xFF274D30),
-      onSecondaryContainer: const Color(0xFFD6EDDA),
-      tertiary: const Color(0xFFFFB1BB),
-      onTertiary: const Color(0xFF5C1621),
-      tertiaryContainer: const Color(0xFF7D2C38),
-      onTertiaryContainer: ForesasColors.rosaFresaContainer,
-      error: const Color(0xFFFFB4AB),
-      onError: const Color(0xFF690005),
-      errorContainer: const Color(0xFF93000A),
-      onErrorContainer: const Color(0xFFFFDAD6),
+      primaryContainer: ForesasColors.seleccionActivaOscuro,
+      onPrimaryContainer: ForesasColors.textoPrincipalOscuro,
+      secondary: ForesasColors.verdeSecundarioOscuro,
+      onSecondary: ForesasColors.fondoOscuro,
+      secondaryContainer: ForesasColors.fondoSecundarioOscuro,
+      onSecondaryContainer: ForesasColors.textoPrincipalOscuro,
+      tertiary: ForesasColors.rosaFresaOscuro,
+      onTertiary: ForesasColors.fondoOscuro,
+      tertiaryContainer: const Color(0xFF4A2D34),
+      onTertiaryContainer: ForesasColors.textoPrincipalOscuro,
+      error: ForesasColors.rosaFresaOscuro,
+      onError: ForesasColors.fondoOscuro,
+      errorContainer: const Color(0xFF4A2D34),
+      onErrorContainer: ForesasColors.textoPrincipalOscuro,
       surface: ForesasColors.fondoOscuro,
-      onSurface: const Color(0xFFDDE4DD),
+      onSurface: ForesasColors.textoPrincipalOscuro,
       surfaceContainerLow: ForesasColors.superficieOscura,
-      surfaceContainer: const Color(0xFF232E27),
-      surfaceContainerHigh: const Color(0xFF2D3A30),
-      onSurfaceVariant: const Color(0xFFBBC9BD),
-      outline: const Color(0xFF859188),
-      outlineVariant: const Color(0xFF3B4A3E),
+      surfaceContainer: ForesasColors.fondoSecundarioOscuro,
+      surfaceContainerHigh: ForesasColors.seleccionActivaOscuro,
+      onSurfaceVariant: ForesasColors.textoSecundarioOscuro,
+      outline: ForesasColors.bordeOscuro,
+      outlineVariant: ForesasColors.bordeOscuro,
       scrim: Colors.black,
-      inverseSurface: const Color(0xFFDDE4DD),
+      inverseSurface: ForesasColors.textoPrincipalOscuro,
       onInverseSurface: ForesasColors.fondoOscuro,
       inversePrimary: ForesasColors.verdeOscuro,
     );
@@ -148,7 +226,7 @@ class AppTheme {
 
       // Tarjetas
       cardTheme: CardThemeData(
-        color: isDark ? cs.surfaceContainerLow : ForesasColors.blanco,
+        color: cs.surfaceContainerLow,
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
@@ -187,8 +265,8 @@ class AppTheme {
         floatingLabelBehavior: FloatingLabelBehavior.auto,
         labelStyle: TextStyle(color: cs.onSurfaceVariant),
         hintStyle: TextStyle(color: cs.onSurfaceVariant.withAlpha(160)),
-        filled: isDark,
-        fillColor: isDark ? cs.surfaceContainerLow : null,
+        filled: true,
+        fillColor: cs.surfaceContainer,
       ),
 
       // Botones rellenos
@@ -196,7 +274,7 @@ class AppTheme {
         style: FilledButton.styleFrom(
           backgroundColor: cs.primary,
           foregroundColor: cs.onPrimary,
-          minimumSize: const Size.fromHeight(48),
+          minimumSize: const Size(0, 48),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
           ),
@@ -209,7 +287,7 @@ class AppTheme {
         style: OutlinedButton.styleFrom(
           foregroundColor: cs.primary,
           side: BorderSide(color: cs.primary),
-          minimumSize: const Size.fromHeight(48),
+          minimumSize: const Size(0, 48),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
           ),
@@ -233,7 +311,7 @@ class AppTheme {
 
       // Barra inferior de navegación
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: isDark ? cs.surfaceContainerLow : ForesasColors.blanco,
+        backgroundColor: cs.surfaceContainerLow,
         indicatorColor: cs.primaryContainer,
         labelTextStyle: WidgetStateTextStyle.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
@@ -258,17 +336,25 @@ class AppTheme {
 
       // Rail de navegación (escritorio / tablet)
       navigationRailTheme: NavigationRailThemeData(
-        backgroundColor: isDark ? cs.surfaceContainerLow : ForesasColors.blanco,
+        backgroundColor: isDark
+            ? ForesasColors.menuLateralOscuro
+            : ForesasColors.menuLateral,
         indicatorColor: cs.primaryContainer,
         selectedIconTheme: IconThemeData(color: cs.primary),
-        unselectedIconTheme: IconThemeData(color: cs.onSurfaceVariant),
+        unselectedIconTheme: IconThemeData(
+          color: isDark
+              ? ForesasColors.textoSecundarioOscuro
+              : ForesasColors.seleccionActiva,
+        ),
         selectedLabelTextStyle: TextStyle(
           color: cs.primary,
           fontWeight: FontWeight.w700,
           fontSize: 12,
         ),
         unselectedLabelTextStyle: TextStyle(
-          color: cs.onSurfaceVariant,
+          color: isDark
+              ? ForesasColors.textoSecundarioOscuro
+              : ForesasColors.seleccionActiva,
           fontSize: 12,
         ),
       ),
@@ -297,17 +383,17 @@ class AppTheme {
 
       // BottomSheet
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: isDark ? cs.surfaceContainerLow : ForesasColors.blanco,
+        backgroundColor: cs.surfaceContainerLow,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),
         showDragHandle: true,
-        dragHandleColor: isDark ? cs.outlineVariant : const Color(0xFFD8DED9),
+        dragHandleColor: cs.outlineVariant,
       ),
 
       // Dialogs
       dialogTheme: DialogThemeData(
-        backgroundColor: isDark ? cs.surfaceContainerLow : ForesasColors.blanco,
+        backgroundColor: cs.surfaceContainerLow,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         titleTextStyle: TextStyle(
           fontSize: 18,

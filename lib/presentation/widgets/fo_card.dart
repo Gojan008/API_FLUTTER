@@ -10,8 +10,8 @@ class FoStatCard extends StatelessWidget {
   final String value;
   final String? sub;
   final IconData icon;
-  final Color iconColor;
-  final Color iconBg;
+  final Color? iconColor;
+  final Color? iconBg;
 
   const FoStatCard({
     super.key,
@@ -19,13 +19,16 @@ class FoStatCard extends StatelessWidget {
     required this.value,
     this.sub,
     required this.icon,
-    this.iconColor = ForesasColors.verdeOscuro,
-    this.iconBg = ForesasColors.verdeOscuroContainer,
+    this.iconColor,
+    this.iconBg,
   });
 
   @override
   Widget build(BuildContext context) {
-    final tt = Theme.of(context).textTheme;
+    final theme = Theme.of(context);
+    final tt = theme.textTheme;
+    final iconColor = this.iconColor ?? theme.colorScheme.primary;
+    final iconBg = this.iconBg ?? theme.colorScheme.primaryContainer;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -48,7 +51,7 @@ class FoStatCard extends StatelessWidget {
                   Text(
                     label,
                     style: tt.bodySmall?.copyWith(
-                      color: ForesasColors.textoSecundario,
+                      color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -62,7 +65,7 @@ class FoStatCard extends StatelessWidget {
                     Text(
                       sub!,
                       style: tt.bodySmall?.copyWith(
-                        color: ForesasColors.textoSecundario,
+                        color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
                 ],
@@ -83,23 +86,41 @@ class FoEstadoChip extends StatelessWidget {
 
   const FoEstadoChip({super.key, required this.estado});
 
-  static const _config = {
-    'Registrada': (_verde, _verdeC),
-    'Finalizada': (_verde, _verdeC),
-    'En proceso': (_naranja, _naranjaC),
-    'Anulada': (_rojo, _rojoC),
-  };
-
-  static const _verde = Color(0xFF244D3D);
-  static const _verdeC = Color(0xFFCDE8DC);
-  static const _naranja = Color(0xFF8B4F00);
-  static const _naranjaC = Color(0xFFFFE0B2);
-  static const _rojo = Color(0xFFBA1A1A);
-  static const _rojoC = Color(0xFFFFDAD6);
-
   @override
   Widget build(BuildContext context) {
-    final cfg = _config[estado] ?? (_rojo, _rojoC);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cfg = switch (estado) {
+      'Registrada' || 'Finalizada' || 'Completada' => (
+        ForesasModuleColors.completado(isDark),
+        isDark
+            ? ForesasColors.seleccionActivaOscuro
+            : ForesasModuleColors.produccionFondoApoyo,
+      ),
+      'En proceso' || 'Pendiente' => (
+        ForesasModuleColors.enProceso(isDark),
+        isDark ? const Color(0xFF46391F) : const Color(0xFFFFF2D6),
+      ),
+      'Anulada' || 'Cancelada' => (
+        ForesasModuleColors.cancelada(isDark),
+        isDark ? const Color(0xFF4A2D34) : ForesasColors.rosaFresaContainer,
+      ),
+      'Detenido' => (
+        ForesasModuleColors.detenido(isDark),
+        isDark ? const Color(0xFF4A2D34) : ForesasColors.rosaFresaContainer,
+      ),
+      'Por facturar' => (
+        ForesasModuleColors.pendiente(isDark),
+        isDark
+            ? ForesasColors.fondoSecundarioOscuro
+            : ForesasColors.fondoSecundario,
+      ),
+      _ => (
+        ForesasModuleColors.pendiente(isDark),
+        isDark
+            ? ForesasColors.fondoSecundarioOscuro
+            : ForesasColors.fondoSecundario,
+      ),
+    };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
@@ -146,7 +167,7 @@ class FoSectionHeader extends StatelessWidget {
               title,
               style: tt.titleSmall?.copyWith(
                 fontWeight: FontWeight.w700,
-                color: color ?? ForesasColors.verdeOscuro,
+                color: color ?? Theme.of(context).colorScheme.primary,
                 letterSpacing: -0.1,
               ),
             ),
