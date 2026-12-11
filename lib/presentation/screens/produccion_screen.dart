@@ -187,8 +187,8 @@ class _ProduccionScreenState extends State<ProduccionScreen> {
           }
 
           final compacto =
-              constraints.maxWidth < 480 ||
-              MediaQuery.sizeOf(context).width < 400;
+              constraints.maxWidth < 600 ||
+              MediaQuery.sizeOf(context).width < 600;
           return SizedBox.expand(
             child: Column(
               children: [

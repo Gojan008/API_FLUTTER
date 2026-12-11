@@ -176,7 +176,6 @@ class _PosTabState extends State<_PosTab> {
 
   String _numeroDocumentoCliente = _documentoGeneral;
   final _descCtrl = TextEditingController(text: '0');
-  final _montoCtrl = TextEditingController();
   final Map<int, TextEditingController> _cantidadCtrls = {};
   final Map<int, Future<List<LoteDisponibleEntity>>> _lotesFutures = {};
   String _tipoVenta = 'Detal';
@@ -190,7 +189,6 @@ class _PosTabState extends State<_PosTab> {
   @override
   void dispose() {
     _descCtrl.dispose();
-    _montoCtrl.dispose();
     for (final controller in _cantidadCtrls.values) {
       controller.dispose();
     }
@@ -327,16 +325,9 @@ class _PosTabState extends State<_PosTab> {
       _snack('Revise las cantidades de la orden.', error: true);
       return;
     }
-    final monto = double.tryParse(_montoCtrl.text.trim()) ?? 0;
+    final monto = _total;
     if (monto <= 0) {
-      _snack('Ingrese el monto recibido', error: true);
-      return;
-    }
-    if (monto < _total) {
-      _snack(
-        'Monto insuficiente (total: \$${_total.toStringAsFixed(0)})',
-        error: true,
-      );
+      _snack('El total de la venta debe ser mayor a cero.', error: true);
       return;
     }
 
@@ -369,7 +360,6 @@ class _PosTabState extends State<_PosTab> {
         }
         _cantidadCtrls.clear();
         _carrito.clear();
-        _montoCtrl.clear();
         _descCtrl.text = '0';
         _aplicarIva = false;
       });
@@ -820,11 +810,12 @@ class _PosTabState extends State<_PosTab> {
         ),
         const SizedBox(height: 8),
         FoTextField(
-          controller: _montoCtrl,
-          label: 'Monto recibido',
+          key: ValueKey(_total),
+          initialValue: _total.toStringAsFixed(2),
+          label: 'Total a pagar',
           prefixIcon: Icons.attach_money,
           keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          readOnly: true,
         ),
         const SizedBox(height: 8),
         DropdownButtonFormField<String>(
