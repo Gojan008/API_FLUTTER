@@ -9,7 +9,7 @@ const mailer = require('./mailer');
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PASSWORD_RE = /^(?=.*[A-Za-z])(?=.*\d).{8,}$/;
 const VENTANA_MS = 15 * 60 * 1000;
-const MAX_SOLICITUDES = 3;
+const MAX_SOLICITUDES = 30;
 const MAX_FALLOS_TOKEN = 5;
 
 // Estado en memoria (se resetea al reiniciar el servidor)
@@ -48,8 +48,8 @@ function round2(n) {
 }
 
 /**
- * Valida las credenciales y devuelve el token JWT
- * junto con los datos del usuario (sin contrasenia).
+- Valida las credenciales y devuelve el token JWT
+- junto con los datos del usuario (sin contrasenia).
  */
 async function login(correo, contrasenia) {
   if (!correo || !contrasenia) {
@@ -95,7 +95,7 @@ async function login(correo, contrasenia) {
 }
 
 /**
- * Devuelve los datos actualizados del usuario autenticado.
+- Devuelve los datos actualizados del usuario autenticado.
  */
 async function me(id_usuario) {
   const usuario = await repo.findUserById(id_usuario);
@@ -108,8 +108,8 @@ async function me(id_usuario) {
 }
 
 /**
- * Solicitud de recuperación de contraseña.
- * Respuesta uniforme 200 sin revelar existencia ni estado del correo.
+- Solicitud de recuperación de contraseña.
+- Respuesta uniforme 200 sin revelar existencia ni estado del correo.
  */
 async function recuperarClave(correoRaw) {
   const correo = normalizarCorreo(correoRaw);
@@ -150,10 +150,18 @@ async function recuperarClave(correoRaw) {
 
   if (mailer.isSmtpConfigured()) {
     try {
-      await mailer.enviarCodigoRecuperacion(correo, codigo);
+      await Promise.race([
+        mailer.enviarCodigoRecuperacion(correo, codigo),
+        new Promise((_, reject) =>
+          setTimeout(
+            () => reject(new Error('Tiempo de espera agotado al enviar correo SMTP')),
+            8000
+          )
+        ),
+      ]);
       console.log(`CODIGO RECUPERACION (ENTREGA REAL): ${codigo} para ${correo}`);
     } catch (smtpErr) {
-      console.error('Error enviando correo de recuperación por SMTP:', smtpErr);
+      console.error('Error o demora enviando correo por SMTP:', smtpErr.message || smtpErr);
       console.log(`CODIGO RECUPERACION (SOLO LOGS SERVIDOR): ${codigo} para ${correo}`);
     }
   } else {
@@ -167,8 +175,8 @@ async function recuperarClave(correoRaw) {
 }
 
 /**
- * Valida el código de 6 dígitos sin marcarlo como usado todavía.
- * Bloquea el código al 5to fallo en memoria.
+- Valida el código de 6 dígitos sin marcarlo como usado todavía.
+- Bloquea el código al 5to fallo en memoria.
  */
 async function validarToken(correoRaw, codigoRaw) {
   const correo = normalizarCorreo(correoRaw);
@@ -222,8 +230,8 @@ async function validarToken(correoRaw, codigoRaw) {
 }
 
 /**
- * Revalida el token en transacción, actualiza la contraseña (bcrypt 10 rondas)
- * y marca todos los códigos del usuario como usados.
+- Revalida el token en transacción, actualiza la contraseña (bcrypt 10 rondas)
+- y marca todos los códigos del usuario como usados.
  */
 async function cambiarClave({
   correo: correoRaw,

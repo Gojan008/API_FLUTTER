@@ -3,7 +3,7 @@
 const nodemailer = require('nodemailer');
 
 /**
- * Verifica si las variables mínimas de SMTP están configuradas.
+- Verifica si las variables mínimas de SMTP están configuradas.
  */
 function isSmtpConfigured() {
   return Boolean(
@@ -15,7 +15,7 @@ function isSmtpConfigured() {
 }
 
 /**
- * Crea el transportador de Nodemailer usando variables de entorno.
+- Crea el transportador de Nodemailer usando variables de entorno.
  */
 function createTransporter() {
   const port = Number(process.env.SMTP_PORT || 587);
@@ -25,6 +25,9 @@ function createTransporter() {
     host: process.env.SMTP_HOST,
     port,
     secure,
+    connectionTimeout: 8000,
+    greetingTimeout: 8000,
+    socketTimeout: 10000,
     auth: {
       user: process.env.SMTP_USER,
       pass: process.env.SMTP_PASS,
@@ -33,7 +36,7 @@ function createTransporter() {
 }
 
 /**
- * Envía el código de recuperación de 6 dígitos al correo registrado.
+- Envía el código de recuperación de 6 dígitos al correo registrado.
  */
 async function enviarCodigoRecuperacion(destinatario, codigo) {
   const transporter = createTransporter();
